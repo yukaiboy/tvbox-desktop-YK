@@ -96,6 +96,9 @@ export function Player(): JSX.Element {
   const [autoNextSec, setAutoNextSec] = useState<number | null>(null)
   const autoNextTriggeredRef = useRef(false)
   const [skipVer, setSkipVer] = useState(0)
+  /** 選集排序與長篇（>50 集）區間分頁 */
+  const [epReversed, setEpReversed] = useState(false)
+  const [epRangePage, setEpRangePage] = useState(0)
 
   const detail = details[detailKey(siteKey, vodId)]
   const site = sites.find((s) => s.key === siteKey)
@@ -379,6 +382,10 @@ export function Player(): JSX.Element {
   }, [direct, detail, lineIndex])
 
   const totalEps = line?.episodes.length ?? 0
+  const EP_PAGE_SIZE = 50
+  useEffect(() => {
+    setEpRangePage(Math.floor(epIndex / EP_PAGE_SIZE))
+  }, [epIndex, siteKey, vodId, lineIndex])
   const goToEpisode = useCallback(
     (index: number, keepFs = false): void => {
       if (keepFs && document.fullscreenElement) {
@@ -844,18 +851,59 @@ export function Player(): JSX.Element {
             )}
           </div>
 
-          <div className="player-episodes">
-            {episodes.map((ep) => (
+          <div className="player-side-label" style={{ marginTop: 6 }}>
+            <span>選集（{episodes.length}）</span>
+            {episodes.length > 1 ? (
               <button
-                key={`${ep.index}-${ep.url}`}
                 type="button"
-                className={`episode episode-sm ${ep.index === epIndex ? 'active' : ''}`}
-                onClick={() => goTo(ep.index)}
-                title={ep.name}
+                className="btn btn-ghost btn-sm"
+                style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                onClick={() => setEpReversed((v) => !v)}
               >
-                {ep.name}
+                {epReversed ? '倒序' : '正序'}
               </button>
-            ))}
+            ) : null}
+          </div>
+
+          {episodes.length > EP_PAGE_SIZE ? (
+            <div className="chips" style={{ marginBottom: 8 }}>
+              {Array.from({ length: Math.ceil(episodes.length / EP_PAGE_SIZE) }, (_, pIdx) => {
+                const start = pIdx * EP_PAGE_SIZE + 1
+                const end = Math.min(episodes.length, (pIdx + 1) * EP_PAGE_SIZE)
+                return (
+                  <button
+                    key={pIdx}
+                    type="button"
+                    className={`chip${epRangePage === pIdx ? ' active' : ''}`}
+                    style={{ height: 22, fontSize: 11, padding: '0 7px' }}
+                    onClick={() => setEpRangePage(pIdx)}
+                  >
+                    {start}-{end}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+
+          <div className="player-episodes">
+            {(() => {
+              const sliced =
+                episodes.length > EP_PAGE_SIZE
+                  ? episodes.slice(epRangePage * EP_PAGE_SIZE, (epRangePage + 1) * EP_PAGE_SIZE)
+                  : episodes
+              const ordered = epReversed ? [...sliced].reverse() : sliced
+              return ordered.map((ep) => (
+                <button
+                  key={`${ep.index}-${ep.url}`}
+                  type="button"
+                  className={`episode episode-sm ${ep.index === epIndex ? 'active' : ''}`}
+                  onClick={() => goTo(ep.index)}
+                  title={ep.name}
+                >
+                  {ep.name}
+                </button>
+              ))
+            })()}
           </div>
         </aside>
       </div>

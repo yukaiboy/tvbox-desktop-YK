@@ -2,6 +2,12 @@
 export const IPC = {
   appInfo: 'app:info',
   openExternal: 'app:open-external',
+  saveScreenshot: 'app:save-screenshot',
+  openScreenshotsDir: 'app:open-screenshots-dir',
+  windowSetAlwaysOnTop: 'window:set-always-on-top',
+  windowGetAlwaysOnTop: 'window:get-always-on-top',
+  backupExport: 'backup:export',
+  backupImport: 'backup:import',
 
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',

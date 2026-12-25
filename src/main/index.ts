@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import type {
@@ -75,6 +75,7 @@ import {
   updateSource
 } from './services/sources'
 import { cancelActiveSniff } from './services/sniffer'
+import { exportBackup, importBackup } from './services/backup'
 import { flushStore } from './services/store'
 
 // ── 資料目錄：跟著程式走，不寫 C 盤使用者目錄 ────────────────────────────────
@@ -113,6 +114,19 @@ function redirectUserData(): void {
 }
 
 redirectUserData()
+
+// 單一實例鎖：防止重複雙擊捷徑開啟多個視窗互搶 data/ 設定檔
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+}
 
 // 強制使用獨立高階 GPU（NVIDIA RTX）與 D3D11 ANGLE，確保 Chromium DirectComposition 硬體覆蓋層與 RTX VSR 路徑可用
 app.commandLine.appendSwitch('force_high_performance_gpu')
@@ -189,6 +203,40 @@ function registerIpc(): void {
     if (!/^https?:\/\//i.test(url)) throw new Error('僅支援開啟 http/https 連結')
     await shell.openExternal(url)
   })
+
+  ipcMain.handle(
+    IPC.saveScreenshot,
+    async (_e, dataUrl: string, prefix = 'TVBox'): Promise<{ path: string; name: string }> => {
+      const m = /^data:image\/png;base64,(.+)$/i.exec(dataUrl || '')
+      if (!m) throw new Error('無效的 PNG 截圖資料')
+      const dir = join(app.getPath('userData'), 'screenshots')
+      mkdirSync(dir, { recursive: true })
+      const d = new Date()
+      const pad = (n: number): string => String(n).padStart(2, '0')
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+      const safePrefix = prefix.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 32) || 'TVBox'
+      const name = `${safePrefix}-${stamp}.png`
+      const fullPath = join(dir, name)
+      writeFileSync(fullPath, Buffer.from(m[1], 'base64'))
+      return { path: fullPath, name }
+    }
+  )
+
+  ipcMain.handle(IPC.openScreenshotsDir, async () => {
+    const dir = join(app.getPath('userData'), 'screenshots')
+    mkdirSync(dir, { recursive: true })
+    await shell.openPath(dir)
+  })
+
+  ipcMain.handle(IPC.windowGetAlwaysOnTop, () => Boolean(mainWindow?.isAlwaysOnTop()))
+  ipcMain.handle(IPC.windowSetAlwaysOnTop, (_e, enabled: boolean) => {
+    if (!mainWindow) return false
+    mainWindow.setAlwaysOnTop(Boolean(enabled))
+    return mainWindow.isAlwaysOnTop()
+  })
+
+  ipcMain.handle(IPC.backupExport, () => exportBackup(mainWindow))
+  ipcMain.handle(IPC.backupImport, () => importBackup(mainWindow))
 
   ipcMain.handle(IPC.settingsGet, () => getSettings())
   ipcMain.handle(IPC.settingsSet, (_e, patch) => saveSettings(patch))

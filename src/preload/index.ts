@@ -40,6 +40,19 @@ import type {
 const api = {
   info: (): Promise<AppInfo> => ipcRenderer.invoke(IPC.appInfo),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),
+  saveScreenshot: (dataUrl: string, prefix?: string): Promise<{ path: string; name: string }> =>
+    ipcRenderer.invoke(IPC.saveScreenshot, dataUrl, prefix),
+  openScreenshotsDir: (): Promise<void> => ipcRenderer.invoke(IPC.openScreenshotsDir),
+  window: {
+    getAlwaysOnTop: (): Promise<boolean> => ipcRenderer.invoke(IPC.windowGetAlwaysOnTop),
+    setAlwaysOnTop: (enabled: boolean): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.windowSetAlwaysOnTop, enabled)
+  },
+  backup: {
+    export: (): Promise<{ ok: boolean; path?: string }> => ipcRenderer.invoke(IPC.backupExport),
+    import: (): Promise<{ ok: boolean; summary?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC.backupImport)
+  },
 
   settings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.settingsGet),

@@ -270,6 +270,7 @@ export function Settings(): JSX.Element {
         {settings ? <GeneralSettings settings={settings} onPatch={updateSettings} /> : null}
         {settings ? <AiSettingsSection settings={settings} onPatch={updateSettings} /> : null}
         <AiModelsSection />
+        <BackupSection />
 
         <section className="section">
           <div className="section-head">
@@ -985,6 +986,79 @@ function AiModelsSection(): JSX.Element {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function BackupSection(): JSX.Element {
+  const notify = useApp((s) => s.notify)
+  const refreshAll = useApp((s) => s.refreshAll)
+  const loadLibrary = useApp((s) => s.loadLibrary)
+  const [busy, setBusy] = useState<'export' | 'import' | ''>('')
+
+  async function doExport(): Promise<void> {
+    setBusy('export')
+    try {
+      const res = await window.api.backup.export()
+      if (res.ok) notify(`備份已匯出：${res.path}`, 'success')
+    } catch (err) {
+      notify(`匯出失敗：${(err as Error).message}`, 'danger')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function doImport(): Promise<void> {
+    setBusy('import')
+    try {
+      const res = await window.api.backup.import()
+      if (!res.ok) {
+        if (res.error) notify(res.error, 'danger')
+        return
+      }
+      await refreshAll()
+      await loadLibrary()
+      notify(`合併還原成功（${res.summary ?? '已完成'}）`, 'success')
+    } catch (err) {
+      notify(`還原失敗：${(err as Error).message}`, 'danger')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <section className="section">
+      <div className="section-head">
+        <div className="section-title">資料備份與還原</div>
+        <div className="section-more">匯入採合併還原，不覆蓋遺失既有收藏與歷史</div>
+      </div>
+      <div className="panel">
+        <div className="panel-body">
+          <div className="fs-12 text-3" style={{ marginBottom: 12, lineHeight: 1.7 }}>
+            將通用設定、配置源清單、影視源啟停與優先順序、收藏與觀看歷史打包成單一 JSON 檔，方便換機或重灌時一鍵帶走。
+          </div>
+          <div className="hstack">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => void doExport()}
+            >
+              {busy === 'export' ? <span className="spin" /> : <Icon name="download" size={13} />}
+              匯出備份檔 (.json)
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => void doImport()}
+            >
+              {busy === 'import' ? <span className="spin" /> : <Icon name="folder" size={13} />}
+              匯入並合併還原
+            </button>
           </div>
         </div>
       </div>

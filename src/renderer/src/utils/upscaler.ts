@@ -1107,6 +1107,8 @@ export interface UpscalerController {
   setAbCompare(enabled: boolean): void
   setAbPosition(pos: number): void
   /** 僅重設畫質增強參數（不動動態補幀） */
+  /** 擷取目前 WebGL2 畫質增強後的 PNG DataURL（未啟用 WebGL2 時回傳 null） */
+  capturePngDataUrl(): string | null
   resetUpscale(): void
   /** 僅重設動態補幀參數（不動畫質增強） */
   resetInterp(): void
@@ -2549,6 +2551,19 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     }
   }
 
+  function capturePngDataUrl(): string | null {
+    if (destroyed || corsBlocked || isRtxPassthrough(state.params) || !isWebglActive(state.params, state.interp)) {
+      return null
+    }
+    if (!gl || canvas.width <= 0 || canvas.height <= 0) return null
+    try {
+      renderFrame()
+      return canvas.toDataURL('image/png')
+    } catch {
+      return null
+    }
+  }
+
   return {
     getState: () => ({ ...state, params: { ...state.params }, interp: { ...state.interp } }),
     setPreset,
@@ -2557,6 +2572,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     getFpsStats: () => fpsCtrl.getStats(state.interp, video),
     setAbCompare,
     setAbPosition,
+    capturePngDataUrl,
     resetUpscale,
     resetInterp,
     reset,

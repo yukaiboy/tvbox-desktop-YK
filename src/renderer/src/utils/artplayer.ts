@@ -110,8 +110,45 @@ export interface ArtOptions {
   live?: boolean
 }
 
+const PLAYER_PREFS_KEY = 'tvbox:player-prefs-v1'
+
+interface PlayerPrefs {
+  volume: number
+  muted: boolean
+  playbackRate: number
+}
+
+function loadPlayerPrefs(): PlayerPrefs {
+  try {
+    const raw = localStorage.getItem(PLAYER_PREFS_KEY)
+    if (!raw) return { volume: 0.8, muted: false, playbackRate: 1 }
+    const p = JSON.parse(raw) as Partial<PlayerPrefs>
+    const volume =
+      typeof p.volume === 'number' && Number.isFinite(p.volume)
+        ? Math.min(1, Math.max(0, p.volume))
+        : 0.8
+    const playbackRate =
+      typeof p.playbackRate === 'number' && p.playbackRate >= 0.5 && p.playbackRate <= 2
+        ? p.playbackRate
+        : 1
+    return { volume, muted: Boolean(p.muted), playbackRate }
+  } catch {
+    return { volume: 0.8, muted: false, playbackRate: 1 }
+  }
+}
+
+function savePlayerPrefs(patch: Partial<PlayerPrefs>): void {
+  try {
+    const next = { ...loadPlayerPrefs(), ...patch }
+    localStorage.setItem(PLAYER_PREFS_KEY, JSON.stringify(next))
+  } catch {
+    /* 忽略 */
+  }
+}
+
 export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   const hls = isHls(opts.url)
+  const playerPrefs = loadPlayerPrefs()
   const savedState = loadUpscaleState()
   // 直播頁預設關閉動態補幀（仍可於面板內手動開啟）
   const initialState = opts.live
@@ -143,6 +180,31 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   let corsNotified = false
   let suppressAutoShowUntil = 0
   let hidingManually = false
+  let holdingFast = false
+
+  const takeScreenshotNow = async (): Promise<void> => {
+    try {
+      let dataUrl = upscaler?.capturePngDataUrl() ?? null
+      if (!dataUrl) {
+        const v = art.video
+        if (!v || !v.videoWidth || !v.videoHeight) {
+          art.notice.show = '影片尚未載入完成，無法截圖'
+          return
+        }
+        const c = document.createElement('canvas')
+        c.width = v.videoWidth
+        c.height = v.videoHeight
+        const ctx = c.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(v, 0, 0, c.width, c.height)
+        dataUrl = c.toDataURL('image/png')
+      }
+      const res = await window.api.saveScreenshot(dataUrl)
+      art.notice.show = `已儲存高清截圖：${res.name}（Alt+S 開啟資料夾）`
+    } catch (err) {
+      art.notice.show = `截圖失敗：${err instanceof Error ? err.message : String(err)}`
+    }
+  }
   const hideControlsNow = (): void => {
     hidingManually = true
     upscalePanel?.close()
@@ -171,7 +233,8 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     ...(opts.poster ? { poster: opts.poster } : {}),
     ...(hls ? { type: 'm3u8' as const, customType: { m3u8: makeM3u8Loader(opts.referer) } } : {}),
     autoplay: true,
-    volume: 0.8,
+    volume: playerPrefs.volume,
+    muted: playerPrefs.muted,
     pip: true,
     fullscreen: true,
     fullscreenWeb: true,
@@ -187,6 +250,17 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     // 這裡固定帶 crossOrigin: 'anonymous'，WebGL2 的 texImage2D 才能讀取像素而不觸發 SecurityError。
     moreVideoAttr: { crossOrigin: 'anonymous' },
     controls: [
+      {
+        name: 'hd-screenshot',
+        position: 'right',
+        index: 13,
+        html: `<span data-tvbox-shot-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;">截圖</span>`,
+        tooltip: '高清截圖（快捷鍵 S，Alt+S 開啟資料夾）',
+        click(_item, event) {
+          event?.stopPropagation?.()
+          void takeScreenshotNow()
+        }
+      },
       {
         name: 'hide-controls',
         position: 'right',
@@ -348,8 +422,20 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     })
     art.template.$player.appendChild(speedBadge)
 
+    // 恢復並持久化音量、靜音與倍速偏好（長按 3× 臨時快進不寫入記憶）
+    if (!opts.live && playerPrefs.playbackRate !== 1) {
+      art.playbackRate = playerPrefs.playbackRate
+    }
+    art.on('video:volumechange', () => {
+      savePlayerPrefs({ volume: art.volume, muted: art.muted })
+    })
+    art.on('video:ratechange', () => {
+      if (!opts.live && !holdingFast && art.playbackRate >= 0.5 && art.playbackRate <= 2) {
+        savePlayerPrefs({ playbackRate: art.playbackRate })
+      }
+    })
+
     let holdTimer: number | null = null
-    let holdingFast = false
     let prevRate = 1
 
     const isTypingTarget = (target: EventTarget | null): boolean => {
@@ -359,7 +445,18 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     }
 
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
+      if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey) return
+      if (e.altKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        void window.api.openScreenshotsDir()
+        return
+      }
+      if (e.altKey) return
+      if (e.key === 's' || e.key === 'S') {
+        e.preventDefault()
+        void takeScreenshotNow()
+        return
+      }
       if (e.key === 'h' || e.key === 'H') {
         e.preventDefault()
         hideControlsNow()

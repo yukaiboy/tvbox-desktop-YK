@@ -9,6 +9,27 @@ import { createArt } from '@/utils/artplayer'
 
 type HealthMap = Record<string, LiveHealth>
 
+const LIVE_FAV_KEY = 'tvbox:live-favs-v1'
+const LIVE_FAV_GROUP = '★ 我的收藏'
+
+function loadLiveFavs(): string[] {
+  try {
+    const raw = localStorage.getItem(LIVE_FAV_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveLiveFavs(list: string[]): void {
+  try {
+    localStorage.setItem(LIVE_FAV_KEY, JSON.stringify(list))
+  } catch {
+    /* 忽略 */
+  }
+}
+
 /** 一個頻道整體的線路狀態 */
 interface ChannelHealth {
   ok: number
@@ -43,6 +64,7 @@ export function Live(): JSX.Element {
 
   const [group, setGroup] = useState<string>('')
   const [kw, setKw] = useState('')
+  const [liveFavs, setLiveFavs] = useState<string[]>(() => loadLiveFavs())
   const [picked, setPicked] = useState<LiveChannelEntry | null>(null)
   const [lineIndex, setLineIndex] = useState(0)
   // 每點一次頻道就加一，用來觸發「把播放器拉回視野」那個 effect。
@@ -67,7 +89,37 @@ export function Live(): JSX.Element {
     void loadLive()
   }, [loadLive])
 
-  const groups = live?.groups ?? []
+  const rawGroups = live?.groups ?? []
+
+  const groups = useMemo(() => {
+    if (!liveFavs.length) return rawGroups
+    const favSet = new Set(liveFavs)
+    const favChannels: LiveChannelEntry[] = []
+    const seen = new Set<string>()
+    for (const g of rawGroups) {
+      for (const ch of g.channels) {
+        if (favSet.has(ch.name) && !seen.has(ch.name)) {
+          seen.add(ch.name)
+          favChannels.push(ch)
+        }
+      }
+    }
+    if (!favChannels.length) return rawGroups
+    return [{ name: LIVE_FAV_GROUP, channels: favChannels }, ...rawGroups]
+  }, [rawGroups, liveFavs])
+
+  const toggleLiveFav = useCallback(
+    (chName: string): void => {
+      setLiveFavs((prev) => {
+        const exists = prev.includes(chName)
+        const next = exists ? prev.filter((x) => x !== chName) : [chName, ...prev]
+        saveLiveFavs(next)
+        notify(exists ? `已取消收藏頻道「${chName}」` : `已收藏頻道「${chName}」`, 'success')
+        return next
+      })
+    },
+    [notify]
+  )
 
   // 頻道列表換了（重新拉取過）就把「探過」的記錄清掉，並把上次的體檢結果讀回來
   useEffect(() => {
@@ -448,6 +500,15 @@ export function Live(): JSX.Element {
                     </span>
                   ) : null}
                   <span className="grow" />
+                  <button
+                    type="button"
+                    className={`btn btn-sm${liveFavs.includes(picked.name) ? ' btn-primary' : ' btn-ghost'}`}
+                    onClick={() => toggleLiveFav(picked.name)}
+                    title={liveFavs.includes(picked.name) ? '取消收藏此頻道' : '加入「★ 我的收藏」分組'}
+                  >
+                    <Icon name="star" size={13} />
+                    {liveFavs.includes(picked.name) ? '已收藏' : '收藏頻道'}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"

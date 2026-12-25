@@ -6,6 +6,7 @@ import { Poster } from '@/components/Poster'
 import { Icon } from '@/components/icons'
 import { libraryKey, useApp } from '@/store/useApp'
 import { formatClock, relativeTime, watchPercent } from '@/utils/format'
+import { normalizeName } from '@/utils/normalize'
 
 type Tab = 'favorites' | 'history'
 
@@ -18,8 +19,22 @@ export function Library(): JSX.Element {
   const removeFavorite = useApp((s) => s.removeFavorite)
   const removeHistory = useApp((s) => s.removeHistory)
   const [tab, setTab] = useState<Tab>('favorites')
+  const [kw, setKw] = useState('')
   // 同一部劇在多個源上看過時，記住使用者在每一組裡手動選了哪個源
   const [pick, setPick] = useState<Record<string, string>>({})
+
+  /** 以站點+ID 與歸一化片名建立歷史速查表，讓收藏卡能直接顯示進度並一鍵續播 */
+  const historyLookup = useMemo(() => {
+    const byKey = new Map<string, HistoryItem>()
+    const byName = new Map<string, HistoryItem>()
+    for (const g of history) {
+      if (g.items[0]) byName.set(g.key, g.items[0])
+      for (const item of g.items) {
+        byKey.set(libraryKey(item.siteKey, item.vodId), item)
+      }
+    }
+    return { byKey, byName }
+  }, [history])
 
   /** 這一組當前要展示哪一條：預設是最近看過的那條，使用者點過就以點過的為準 */
   const shownOf = (group: HistoryGroup): HistoryItem => {
@@ -41,53 +56,87 @@ export function Library(): JSX.Element {
   }, [favorites.length, history.length])
 
   const body = useMemo(() => {
+    const q = kw.trim().toLowerCase()
     if (tab === 'favorites') {
+      const list = q
+        ? favorites.filter(
+            (f) => f.name.toLowerCase().includes(q) || f.siteName.toLowerCase().includes(q)
+          )
+        : favorites
       if (!favorites.length) {
         return (
           <EmptyState
             icon={<Icon name="star" size={26} />}
             title="還沒有收藏"
-            desc="在詳情頁點「收藏」，影片就會出現在這裡，方便下次直接找到。"
+            desc="在詳情頁或播放頁點「收藏」，影片就會出現在這裡，方便下次直接找到。"
           />
+        )
+      }
+      if (!list.length) {
+        return (
+          <EmptyState icon={<Icon name="search" size={26} />} title="找不到符合的收藏" desc="換個關鍵字試試。" />
         )
       }
       return (
         <div className="poster-grid">
-          {favorites.map((item: FavoriteItem) => (
-            <div className="vod-card" key={libraryKey(item.siteKey, item.vodId)}>
-              <Link to={`/detail/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}`}>
-                <Poster src={item.pic} name={item.name} />
-              </Link>
-              <div className="vod-card-body">
-                <Link
-                  className="vod-card-title truncate"
-                  to={`/detail/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}`}
-                  title={item.name}
-                >
-                  {item.name}
+          {list.map((item: FavoriteItem) => {
+            const k = libraryKey(item.siteKey, item.vodId)
+            const hist =
+              historyLookup.byKey.get(k) ?? historyLookup.byName.get(normalizeName(item.name))
+            const resumeTo = hist
+              ? `/play/${encodeURIComponent(hist.siteKey)}/${encodeURIComponent(hist.vodId)}/${hist.lineIndex}/${hist.epIndex}`
+              : `/detail/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}`
+            return (
+              <div className="vod-card" key={k}>
+                <Link to={resumeTo}>
+                  <Poster src={item.pic} name={item.name} />
                 </Link>
-                <div className="vod-card-meta">
-                  {item.remarks ? <span className="truncate">{item.remarks}</span> : null}
-                  {item.score ? <span className="vod-card-score">{item.score}</span> : null}
-                </div>
-                <div className="vod-card-tags">
-                  <span className="tag tag-outline truncate">{item.siteName}</span>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    title="取消收藏"
-                    onClick={() => void removeFavorite(libraryKey(item.siteKey, item.vodId))}
+                <div className="vod-card-body">
+                  <Link
+                    className="vod-card-title truncate"
+                    to={`/detail/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}`}
+                    title={item.name}
                   >
-                    <Icon name="trash" size={13} />
-                  </button>
+                    {item.name}
+                  </Link>
+                  <div className="vod-card-meta">
+                    {hist ? (
+                      <span className="truncate" style={{ color: 'var(--accent)' }}>
+                        看到 {hist.epName || `第${hist.epIndex + 1}集`}
+                      </span>
+                    ) : item.remarks ? (
+                      <span className="truncate">{item.remarks}</span>
+                    ) : null}
+                    {item.score ? <span className="vod-card-score">{item.score}</span> : null}
+                  </div>
+                  <div className="vod-card-tags">
+                    {hist ? (
+                      <Link className="btn btn-sm btn-primary" to={resumeTo} style={{ height: 22, padding: '0 7px', fontSize: 11 }}>
+                        <Icon name="play" size={11} /> 續播
+                      </Link>
+                    ) : (
+                      <span className="tag tag-outline truncate">{item.siteName}</span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      title="取消收藏"
+                      onClick={() => void removeFavorite(k)}
+                    >
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )
     }
 
+    const histList = q
+      ? history.filter((g) => g.name.toLowerCase().includes(q))
+      : history
     if (!history.length) {
       return (
         <EmptyState
@@ -97,9 +146,14 @@ export function Library(): JSX.Element {
         />
       )
     }
+    if (!histList.length) {
+      return (
+        <EmptyState icon={<Icon name="search" size={26} />} title="找不到符合的觀看記錄" desc="換個關鍵字試試。" />
+      )
+    }
     return (
       <div className="library-history">
-        {history.map((group) => {
+        {histList.map((group) => {
           const item = shownOf(group)
           const pct = watchPercent(item)
           const altKey = libraryKey(item.siteKey, item.vodId)
@@ -179,7 +233,7 @@ export function Library(): JSX.Element {
         })}
       </div>
     )
-  }, [tab, favorites, history, removeFavorite, removeHistory, pick, shownOf])
+  }, [tab, kw, favorites, history, historyLookup, removeFavorite, removeHistory, pick, shownOf])
 
   return (
     <div className="page">
@@ -191,6 +245,17 @@ export function Library(): JSX.Element {
           </div>
         </div>
         <div className="page-actions">
+          <div className="search-box" style={{ width: 190 }}>
+            <span className="search-icon">
+              <Icon name="search" size={14} />
+            </span>
+            <input
+              value={kw}
+              placeholder="篩選片名…"
+              style={{ height: 28, fontSize: 12 }}
+              onChange={(e) => setKw(e.target.value)}
+            />
+          </div>
           <div className="chips">
             <button
               type="button"
