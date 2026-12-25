@@ -217,10 +217,10 @@ interface YtInfoRaw {
 function isSupportedVideoCodec(vcodec: string | undefined): number {
   if (!vcodec || vcodec === 'none') return 0
   const v = vcodec.toLowerCase()
-  // Chromium 硬解穩定度優先序：VP9 / H.264 > AV1
+  // Chromium 硬解穩定度優先序：H.264 > VP9 > AV1（避免無硬解 AV1 掉幀）
+  if (v.startsWith('avc1') || v.startsWith('h264')) return 4
   if (v.startsWith('vp09') || v.startsWith('vp9')) return 3
-  if (v.startsWith('avc1') || v.startsWith('h264')) return 3
-  if (v.startsWith('av01')) return 2
+  if (v.startsWith('av01')) return 1
   return 1
 }
 
@@ -295,7 +295,15 @@ export async function resolveYouTubeUrl(url: string): Promise<YouTubeResolveResu
 
   const { stdout } = await execFileAsync(
     bin.path,
-    ['-J', '--no-playlist', '--no-warnings', '--skip-download', cleanUrl],
+    [
+      '-J',
+      '--no-playlist',
+      '--no-warnings',
+      '--skip-download',
+      '--extractor-args',
+      'youtube:player_client=android,web',
+      cleanUrl
+    ],
     {
       maxBuffer: 25 * 1024 * 1024,
       timeout: 35_000,

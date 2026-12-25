@@ -163,7 +163,10 @@ export function YouTube(): JSX.Element {
         }
         setSubCache(initialSubMap)
         setSubId(defaultSubId)
-        setQualityIdx(0)
+        // 預設優先選 1080p（搭配 ArtCNN 超分流暢不卡頓；2K / 4K 仍保留於畫質選單可隨時切換）
+        const idx1080 = res.qualities.findIndex((q) => q.height === 1080)
+        const idxBelow1080 = res.qualities.findIndex((q) => q.height > 0 && q.height <= 1080)
+        setQualityIdx(idx1080 >= 0 ? idx1080 : idxBelow1080 >= 0 ? idxBelow1080 : 0)
         setSeekAfterSwitch(null)
         setResolved(res)
       } catch (err) {

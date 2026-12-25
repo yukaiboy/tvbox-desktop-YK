@@ -103,6 +103,31 @@ export async function clearFavorites(): Promise<void> {
   writeStore(FAVORITES, [])
 }
 
+/** 詳情頁解析出正確海報圖時，順便同步更新已存在於收藏與歷史中的舊圖（例如修正過去抓到網站 Logo 的條目） */
+export async function syncLibraryPic(siteKey: string, vodId: string, pic: string): Promise<void> {
+  if (!pic) return
+  const key = itemKey(siteKey, vodId)
+  const favs = await readFavorites()
+  let favChanged = false
+  for (let i = 0; i < favs.length; i++) {
+    if (itemKey(favs[i].siteKey, favs[i].vodId) === key && favs[i].pic !== pic) {
+      favs[i] = { ...favs[i], pic }
+      favChanged = true
+    }
+  }
+  if (favChanged) writeStore(FAVORITES, favs)
+
+  const hist = await readHistory()
+  let histChanged = false
+  for (let i = 0; i < hist.length; i++) {
+    if (itemKey(hist[i].siteKey, hist[i].vodId) === key && hist[i].pic !== pic) {
+      hist[i] = { ...hist[i], pic }
+      histChanged = true
+    }
+  }
+  if (histChanged) writeStore(HISTORY, hist)
+}
+
 /**
  * 記一次播放。同一個條目重複播放只更新進度與時間，不新增行，
  * 否則拖一次進度條就會多出一條歷史。
@@ -133,6 +158,16 @@ export async function recordHistory(input: Omit<HistoryItem, 'updatedAt'>): Prom
 
   if (idx >= 0) list.splice(idx, 1)
   list.unshift(next)
+
+  // 若此片已收藏且最新海報圖有更新（例如修正過去抓到網站 Logo 的舊收藏），順便同步刷新
+  if (input.pic) {
+    const favs = await readFavorites()
+    const favIdx = favs.findIndex((f) => itemKey(f.siteKey, f.vodId) === key)
+    if (favIdx >= 0 && favs[favIdx].pic !== input.pic) {
+      favs[favIdx] = { ...favs[favIdx], pic: input.pic }
+      writeStore(FAVORITES, favs)
+    }
+  }
 
   // 超出上限時砍掉最舊的
   const trimmed = list

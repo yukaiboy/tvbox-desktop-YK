@@ -583,14 +583,18 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       void subtitleEngine.loadExternalFile(opts.initialSubtitle.name, opts.initialSubtitle.content)
     }
 
-    // YouTube DASH 雙軌同步：讓獨立音訊軌與主 <video> 精準對齊播放／暫停／拉進度／倍速／音量
+    // YouTube DASH 雙軌同步：讓獨立音訊軌與主 <video> 對齊播放／暫停／拉進度／倍速／音量
+    // 採 0.25s 寬容門檻＋1.5s 防抖冷卻，避免頻繁硬設 currentTime 造成音訊重緩衝微卡
     if (syncAudio) {
       const audioEl = syncAudio
+      let lastSyncAt = 0
       const syncAudioTime = (force = false): void => {
         const vt = art.video.currentTime
         if (!Number.isFinite(vt)) return
+        const now = performance.now()
         const drift = Math.abs(audioEl.currentTime - vt)
-        if (force || drift > 0.085) {
+        if (force || (drift > 0.25 && now - lastSyncAt > 1500)) {
+          lastSyncAt = now
           try {
             audioEl.currentTime = vt
           } catch {

@@ -8,6 +8,7 @@ import { cmsItemToVod } from './search'
 import { absolutize, extract, selectAll } from './htmlRules'
 import { getSettings } from './settings'
 import { getSite, resolveHeader } from './sites'
+import { syncLibraryPic } from './library'
 import { toTraditional } from './zhConvert'
 
 /**
@@ -82,7 +83,13 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
   const content = extract($, scope, rules.detailContent, vodId, ['Text'])
     .replace(/\s+/g, ' ')
     .trim()
-  const pic = extract($, scope, rules.pic, vodId, ['data-src', 'data-original', 'src'])
+  // 詳情頁優先從 og:image / twitter:image 抓真正封面海報，避免通用 rules.pic（如 img&&src）誤抓到頁首網站 Logo
+  const metaPicRaw =
+    ($('meta[property="og:image"]').attr('content') ?? '').trim() ||
+    ($('meta[name="twitter:image"]').attr('content') ?? '').trim()
+  const pic =
+    (metaPicRaw ? absolutize(metaPicRaw, vodId) : '') ||
+    extract($, scope, rules.pic, vodId, ['data-src', 'data-original', 'src'])
 
   const lines: Line[] = []
   const containers = selectAll($, scope, rules.playList)
@@ -175,7 +182,13 @@ export async function getVodDetail(siteKey: string, vodId: string): Promise<VodD
   if (site.unsupported) throw new Error(site.unsupported)
   if (!vodId) throw new Error('缺少影片 id')
 
-  if (site.type === 3 || site.type === 4) return detailCms(site, vodId)
-  if (site.type === 1) return detailHtml(site, vodId)
-  throw new Error(site.unsupported ?? '該型別暫不支援獲取詳情')
+  let detail: VodDetail
+  if (site.type === 3 || site.type === 4) detail = await detailCms(site, vodId)
+  else if (site.type === 1) detail = await detailHtml(site, vodId)
+  else throw new Error(site.unsupported ?? '該型別暫不支援獲取詳情')
+
+  if (detail.vod_pic) {
+    await syncLibraryPic(siteKey, vodId, detail.vod_pic)
+  }
+  return detail
 }
