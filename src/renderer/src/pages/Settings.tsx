@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import type { AppSettings, ConfigSource, ParseInfo, ParseTestResult, PlayerInfo } from '@shared/types'
+import type {
+  AppSettings,
+  ConfigSource,
+  FpsModelStatus,
+  OcrModelStatus,
+  ParseInfo,
+  ParseTestResult,
+  PlayerInfo
+} from '@shared/types'
 import { useApp } from '@/store/useApp'
 import { Switch } from '@/components/Switch'
 import { Icon } from '@/components/icons'
@@ -261,6 +269,7 @@ export function Settings(): JSX.Element {
         <ParseSettingsSection />
         {settings ? <GeneralSettings settings={settings} onPatch={updateSettings} /> : null}
         {settings ? <AiSettingsSection settings={settings} onPatch={updateSettings} /> : null}
+        <AiModelsSection />
 
         <section className="section">
           <div className="section-head">
@@ -607,6 +616,17 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             <div className="field-hint">單個站點搜尋與詳情請求的最長等待時間</div>
           </div>
           <div className="field">
+            <label>外觀主題</label>
+            <select
+              className="input"
+              value={draft.theme}
+              onChange={(e) => setDraft({ ...draft, theme: e.target.value as AppSettings['theme'] })}
+            >
+              <option value="light">淺色主題（純白極簡）</option>
+              <option value="dark">深色主題（暗室護眼）</option>
+            </select>
+          </div>
+          <div className="field">
             <label>介面密度</label>
             <select
               className="input"
@@ -857,6 +877,119 @@ function clampInt(value: string, min: number, max: number, fallback: number): nu
   const n = Number.parseInt(value, 10)
   if (Number.isNaN(n)) return fallback
   return Math.max(min, Math.min(max, n))
+}
+
+function AiModelsSection(): JSX.Element {
+  const notify = useApp((s) => s.notify)
+  const [fpsSt, setFpsSt] = useState<FpsModelStatus | null>(null)
+  const [ocrSt, setOcrSt] = useState<OcrModelStatus | null>(null)
+
+  useEffect(() => {
+    void window.api.fps.modelStatus().then(setFpsSt)
+    void window.api.subtitle.modelStatus().then(setOcrSt)
+    const offFps = window.api.fps.onModelProgress(setFpsSt)
+    const offOcr = window.api.subtitle.onModelProgress(setOcrSt)
+    return () => {
+      offFps()
+      offOcr()
+    }
+  }, [])
+
+  return (
+    <section className="section">
+      <div className="section-head">
+        <div className="section-title">本機 AI 模型管理（DirectML / ONNX）</div>
+        <div className="section-more">閒置 2 分鐘自動釋放顯存</div>
+      </div>
+      <div className="panel">
+        <div className="list">
+          <div className="list-row">
+            <div className="list-row-main">
+              <div className="list-row-title">
+                RIFE 動態補幀模型
+                <span className={`tag ${fpsSt?.ready ? 'tag-success' : 'tag-outline'}`}>
+                  {fpsSt?.downloading
+                    ? `下載中 ${fpsSt.progress}%`
+                    : fpsSt?.ready
+                      ? '已就緒'
+                      : '未下載'}
+                </span>
+              </div>
+              <div className="list-row-sub mono">
+                {fpsSt?.modelPath || '尚未下載（約 20 MB，首次啟用 AI 補幀時按需下載）'}
+              </div>
+            </div>
+            <div className="list-row-actions">
+              {fpsSt?.ready ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={async () => {
+                    const next = await window.api.fps.removeModel()
+                    setFpsSt(next)
+                    notify('已刪除 RIFE 補幀模型', 'info')
+                  }}
+                >
+                  刪除
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={Boolean(fpsSt?.downloading)}
+                  onClick={() => void window.api.fps.downloadModel().then(setFpsSt)}
+                >
+                  {fpsSt?.downloading ? `下載中 ${fpsSt.progress}%` : '下載模型'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="list-row">
+            <div className="list-row-main">
+              <div className="list-row-title">
+                PaddleOCR v4 繁體字幕辨識模型
+                <span className={`tag ${ocrSt?.ready ? 'tag-success' : 'tag-outline'}`}>
+                  {ocrSt?.downloading
+                    ? `下載中 ${ocrSt.progress}%`
+                    : ocrSt?.ready
+                      ? '已就緒'
+                      : '未下載'}
+                </span>
+              </div>
+              <div className="list-row-sub mono">
+                {ocrSt?.modelDir || '尚未下載（約 15 MB，未下載前自動以 Windows 原生 OCR 備援）'}
+              </div>
+            </div>
+            <div className="list-row-actions">
+              {ocrSt?.ready ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={async () => {
+                    const next = await window.api.subtitle.removeModel()
+                    setOcrSt(next)
+                    notify('已刪除 PaddleOCR 模型', 'info')
+                  }}
+                >
+                  刪除
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={Boolean(ocrSt?.downloading)}
+                  onClick={() => void window.api.subtitle.downloadModel().then(setOcrSt)}
+                >
+                  {ocrSt?.downloading ? `下載中 ${ocrSt.progress}%` : '下載模型'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
 }
 
 /** 從檔案路徑猜一個名字，省得使用者手打 */

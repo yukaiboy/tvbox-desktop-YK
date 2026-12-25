@@ -66,6 +66,17 @@ let worker: UtilityProcess | null = null
 let workerLoaded = false
 let activeEngine: 'paddle_dml' | 'paddle_cpu' | 'winocr' | 'none' = 'none'
 let nextMsgId = 1
+/** 閒置 2 分鐘自動釋放 OCR Worker 與常駐 WinOCR 程序以回收顯存／記憶體 */
+const IDLE_SHUTDOWN_MS = 2 * 60_000
+let idleTimer: NodeJS.Timeout | null = null
+
+function touchIdleTimer(): void {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    idleTimer = null
+    void shutdownOcrEngine()
+  }, IDLE_SHUTDOWN_MS)
+}
 
 const pendingCalls = new Map<
   number,
@@ -370,6 +381,7 @@ function applyZhToLines(lines: OcrLineBox[], zhMode: SubZhMode): OcrLineBox[] {
 }
 
 export async function recognizeOcrFrame(req: OcrRecognizeRequest): Promise<OcrRecognizeResult> {
+  touchIdleTimer()
   // 優先使用 PaddleOCR v4 ONNX（若偏好 paddle 且模型已就緒）
   if (req.engine === 'paddle' && areModelsReady()) {
     const loaded = await ensurePaddleLoaded()
@@ -448,6 +460,10 @@ function decodeSubtitleBuffer(buf: Buffer): string {
 }
 
 export async function shutdownOcrEngine(): Promise<void> {
+  if (idleTimer) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+  }
   shutdownWinOcr()
   if (worker) {
     const child = worker

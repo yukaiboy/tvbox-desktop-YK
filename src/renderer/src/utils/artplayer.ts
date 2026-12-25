@@ -143,6 +143,23 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   let corsNotified = false
   let suppressAutoShowUntil = 0
   let hidingManually = false
+  const hideControlsNow = (): void => {
+    hidingManually = true
+    upscalePanel?.close()
+    fpsPanel?.close()
+    subtitlePanel?.close()
+    hidingManually = false
+    const internalArt = art as Artplayer & {
+      isInput?: boolean
+      controls: Artplayer['controls'] & { isHover?: boolean }
+    }
+    internalArt.isInput = false
+    internalArt.controls.isHover = false
+    suppressAutoShowUntil = Date.now() + 350
+    art.controls.show = false
+    art.template.$player.classList.remove('art-hover', 'art-control-show')
+    art.template.$player.classList.add('art-hide-cursor')
+  }
 
   const art = new Artplayer({
     container: el,
@@ -178,21 +195,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
         tooltip: '立即隱藏控制列',
         click(_item, event) {
           event?.stopPropagation?.()
-          hidingManually = true
-          upscalePanel?.close()
-          fpsPanel?.close()
-          subtitlePanel?.close()
-          hidingManually = false
-          const internalArt = art as Artplayer & {
-            isInput?: boolean
-            controls: Artplayer['controls'] & { isHover?: boolean }
-          }
-          internalArt.isInput = false
-          internalArt.controls.isHover = false
-          suppressAutoShowUntil = Date.now() + 350
-          art.controls.show = false
-          art.template.$player.classList.remove('art-hover', 'art-control-show')
-          art.template.$player.classList.add('art-hide-cursor')
+          hideControlsNow()
         }
       },
       {
@@ -323,6 +326,89 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
       onNotice: (msg) => {
         art.notice.show = msg
       }
+    })
+
+    // 快捷鍵增強：H 一鍵隱藏控制列；長按右方向鍵（→）臨時 3× 快進，放開恢復原速
+    const speedBadge = document.createElement('div')
+    speedBadge.textContent = '3× 快進中'
+    Object.assign(speedBadge.style, {
+      position: 'absolute',
+      top: '16px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: '45',
+      padding: '4px 12px',
+      borderRadius: '999px',
+      background: 'rgba(0, 0, 0, 0.68)',
+      color: '#fff',
+      fontSize: '12px',
+      fontWeight: '600',
+      pointerEvents: 'none',
+      display: 'none'
+    })
+    art.template.$player.appendChild(speedBadge)
+
+    let holdTimer: number | null = null
+    let holdingFast = false
+    let prevRate = 1
+
+    const isTypingTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false
+      const tag = target.tagName
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+    }
+
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault()
+        hideControlsNow()
+        return
+      }
+      if (!opts.live && e.key === 'ArrowRight') {
+        if (holdingFast) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          return
+        }
+        if (holdTimer === null) {
+          holdTimer = window.setTimeout(() => {
+            holdTimer = null
+            holdingFast = true
+            prevRate = art.playbackRate || 1
+            art.playbackRate = 3
+            speedBadge.style.display = 'block'
+          }, 260)
+        }
+      }
+    }
+
+    const releaseFastForward = (): void => {
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer)
+        holdTimer = null
+      }
+      if (holdingFast) {
+        holdingFast = false
+        art.playbackRate = prevRate || 1
+        speedBadge.style.display = 'none'
+      }
+    }
+
+    const onKeyUp = (e: KeyboardEvent): void => {
+      if (e.key === 'ArrowRight') releaseFastForward()
+    }
+
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
+    window.addEventListener('blur', releaseFastForward)
+
+    art.on('destroy', () => {
+      releaseFastForward()
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('blur', releaseFastForward)
+      speedBadge.remove()
     })
 
     upscalePanel = createUpscalerPanel(

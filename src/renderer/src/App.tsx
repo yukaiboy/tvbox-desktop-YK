@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
 import { TopBar } from '@/components/TopBar'
 import { Toasts } from '@/components/Toasts'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Icon } from '@/components/icons'
 import { useApp } from '@/store/useApp'
 import { Home } from '@/pages/Home'
@@ -36,26 +37,28 @@ export default function App(): JSX.Element {
   const noSources = sources.length === 0
 
   return (
-    <div className="app-shell">
-      <Sidebar />
-      <div className="app-main">
-        <TopBar />
-        <main className="app-content">
-          <Routes>
-            <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
-            <Route path="/search" element={<Search />} />
-            <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
-            <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
-            <Route path="/live" element={<Live />} />
-            <Route path="/library" element={<Library />} />
-            <Route path="/sites" element={<Sites />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
-          </Routes>
-        </main>
+    <ErrorBoundary>
+      <div className="app-shell">
+        <Sidebar />
+        <div className="app-main">
+          <TopBar />
+          <main className="app-content">
+            <Routes>
+              <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
+              <Route path="/search" element={<Search />} />
+              <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
+              <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
+              <Route path="/live" element={<Live />} />
+              <Route path="/library" element={<Library />} />
+              <Route path="/sites" element={<Sites />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
+            </Routes>
+          </main>
+        </div>
+        <Toasts />
       </div>
-      <Toasts />
-    </div>
+    </ErrorBoundary>
   )
 }
 

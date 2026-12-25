@@ -22,6 +22,17 @@ let worker: UtilityProcess | null = null
 let workerReadyPath = ''
 let workerProvider: 'dml' | 'cpu' | 'none' = 'none'
 let nextMsgId = 1
+/** 閒置 2 分鐘自動釋放 DirectML Worker 以回收 GPU 顯存 */
+const IDLE_SHUTDOWN_MS = 2 * 60_000
+let idleTimer: NodeJS.Timeout | null = null
+
+function touchIdleTimer(): void {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    idleTimer = null
+    void shutdownFpsWorker()
+  }, IDLE_SHUTDOWN_MS)
+}
 
 const pendingCalls = new Map<
   number,
@@ -329,6 +340,7 @@ export async function removeFpsModel(): Promise<FpsModelStatus> {
 }
 
 export async function inferFpsFrame(req: FpsInferRequest): Promise<FpsInferResult> {
+  touchIdleTimer()
   const loaded = await ensureModelLoaded()
   if (!loaded.ok) {
     return {
@@ -361,6 +373,10 @@ export async function inferFpsFrame(req: FpsInferRequest): Promise<FpsInferResul
 }
 
 export async function shutdownFpsWorker(): Promise<void> {
+  if (idleTimer) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+  }
   if (!worker) return
   const child = worker
   worker = null

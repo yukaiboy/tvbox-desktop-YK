@@ -14,7 +14,7 @@
  *   5. TPDF 輸出抖動（HdrColor.hlsli，消除 8-bit 漸層色帶）+ A/B 拖曳分屏對比
  */
 
-import { ANIME4K_CNN_PASSES, FSRCNNX_PASSES, type CnnPassDef } from '@/utils/cnnModels'
+import type { CnnPassDef } from '@/utils/cnnModels'
 import {
   DEFAULT_FPS_INTERP,
   FRAG_COPY_RESIZE,
@@ -29,15 +29,36 @@ import {
   type FpsInterpParams,
   type FpsRuntimeStats
 } from '@/utils/fpsInterpolator'
-import {
-  SMAA_AREA_H,
-  SMAA_AREA_W,
-  SMAA_SEARCH_H,
-  SMAA_SEARCH_W,
-  getSmaaAreaBytes,
-  getSmaaSearchBytes
-} from '@/utils/smaaLut'
 import type { FpsInterpMode, FpsTargetMode } from '@shared/types'
+
+/** 懶載入大型畫質模組（CNN 權重與 SMAA LUT），避免拖慢首屏啟動 */
+let cnnModuleCache: typeof import('@/utils/cnnModels') | null = null
+let cnnModulePromise: Promise<typeof import('@/utils/cnnModels')> | null = null
+function loadCnnModuleAsync(onLoaded: () => void): typeof import('@/utils/cnnModels') | null {
+  if (cnnModuleCache) return cnnModuleCache
+  if (!cnnModulePromise) {
+    cnnModulePromise = import('@/utils/cnnModels').then((mod) => {
+      cnnModuleCache = mod
+      return mod
+    })
+  }
+  void cnnModulePromise.then(() => onLoaded())
+  return null
+}
+
+let smaaModuleCache: typeof import('@/utils/smaaLut') | null = null
+let smaaModulePromise: Promise<typeof import('@/utils/smaaLut')> | null = null
+function loadSmaaModuleAsync(onLoaded: () => void): typeof import('@/utils/smaaLut') | null {
+  if (smaaModuleCache) return smaaModuleCache
+  if (!smaaModulePromise) {
+    smaaModulePromise = import('@/utils/smaaLut').then((mod) => {
+      smaaModuleCache = mod
+      return mod
+    })
+  }
+  void smaaModulePromise.then(() => onLoaded())
+  return null
+}
 
 export type { FpsInterpParams, FpsRuntimeStats }
 export { DEFAULT_FPS_INTERP, getFpsModeLabel, getFpsModeShortLabel, isAiInterpMode }
@@ -1530,7 +1551,18 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     aiMidTex = createLinearTex()
     aiFlowTex = createLinearTex()
 
-    // 上傳 SMAA 預計算查表紋理（AreaTex 160x560 RG8 + SearchTex 64x16 R8）
+    return true
+  }
+
+  /** 延遲上傳 SMAA LUT 查表紋理（僅在啟用 SMAA 時動態載入 smaaLut 模組） */
+  function ensureSmaaTextures(): boolean {
+    if (!gl) return false
+    if (smaaAreaTex && smaaSearchTex) return true
+    const mod = loadSmaaModuleAsync(() => {
+      if (!destroyed && isWebglActive(state.params, state.interp)) renderFrame()
+    })
+    if (!mod) return false
+
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     smaaAreaTex = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, smaaAreaTex)
@@ -1542,12 +1574,12 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       gl.TEXTURE_2D,
       0,
       gl.RG8,
-      SMAA_AREA_W,
-      SMAA_AREA_H,
+      mod.SMAA_AREA_W,
+      mod.SMAA_AREA_H,
       0,
       gl.RG,
       gl.UNSIGNED_BYTE,
-      getSmaaAreaBytes()
+      mod.getSmaaAreaBytes()
     )
 
     smaaSearchTex = gl.createTexture()
@@ -1560,25 +1592,28 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       gl.TEXTURE_2D,
       0,
       gl.R8,
-      SMAA_SEARCH_W,
-      SMAA_SEARCH_H,
+      mod.SMAA_SEARCH_W,
+      mod.SMAA_SEARCH_H,
       0,
       gl.RED,
       gl.UNSIGNED_BYTE,
-      getSmaaSearchBytes()
+      mod.getSmaaSearchBytes()
     )
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-
-    return true
+    return Boolean(smaaAreaTex && smaaSearchTex)
   }
 
   /** 延遲編譯 CNN 著色器，避免未啟用時拖慢首幀啟動 */
   function ensureCnnCompiled(kind: 'fsrcnnx' | 'anime4k_cnn'): CompiledCnnPass[] | null {
     if (!gl) return null
+    const mod = loadCnnModuleAsync(() => {
+      if (!destroyed && isWebglActive(state.params, state.interp)) renderFrame()
+    })
+    if (!mod) return null
     if (kind === 'fsrcnnx') {
       if (fsrcnnxCompiled) return fsrcnnxCompiled
       const list: CompiledCnnPass[] = []
-      for (const def of FSRCNNX_PASSES) {
+      for (const def of mod.FSRCNNX_PASSES) {
         const prog = createProgram(gl, def.frag)
         if (!prog) return null
         list.push({ def, prog })
@@ -1588,7 +1623,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     } else {
       if (anime4kCompiled) return anime4kCompiled
       const list: CompiledCnnPass[] = []
-      for (const def of ANIME4K_CNN_PASSES) {
+      for (const def of mod.ANIME4K_CNN_PASSES) {
         const prog = createProgram(gl, def.frag)
         if (!prog) return null
         list.push({ def, prog })
@@ -1937,6 +1972,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       programs.smaaEdges &&
       programs.smaaWeights &&
       programs.smaaBlend &&
+      ensureSmaaTextures() &&
       smaaAreaTex &&
       smaaSearchTex
     ) {

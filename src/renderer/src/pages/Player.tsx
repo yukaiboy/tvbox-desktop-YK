@@ -8,6 +8,45 @@ import { Icon } from '@/components/icons'
 import { detailKey, findSourceGroup, libraryKey, toFavoriteInput, useApp } from '@/store/useApp'
 import { createArt } from '@/utils/artplayer'
 import { isDirectMedia, isHls, pickPlayableLine } from '@/utils/media'
+import { normalizeName } from '@/utils/normalize'
+
+interface SkipMarkers {
+  introSec?: number
+  outroRemainSec?: number
+}
+
+const SKIP_STORAGE_KEY = 'tvbox:skip-markers-v1'
+
+function readSkipMap(): Record<string, SkipMarkers> {
+  try {
+    const raw = localStorage.getItem(SKIP_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, SkipMarkers>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveSkipMarker(showKey: string, patch: SkipMarkers): void {
+  if (!showKey) return
+  const map = readSkipMap()
+  const next = { ...(map[showKey] ?? {}), ...patch }
+  if (!next.introSec) delete next.introSec
+  if (!next.outroRemainSec) delete next.outroRemainSec
+  if (!next.introSec && !next.outroRemainSec) delete map[showKey]
+  else map[showKey] = next
+  try {
+    localStorage.setItem(SKIP_STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
 
 export function Player(): JSX.Element {
   const params = useParams()
@@ -25,6 +64,7 @@ export function Player(): JSX.Element {
   const searchResults = useApp((s) => s.search.results)
   const runSearch = useApp((s) => s.runSearch)
   const recordHistory = useApp((s) => s.recordHistory)
+  const history = useApp((s) => s.history)
   const favorites = useApp((s) => s.favorites)
   const toggleFavorite = useApp((s) => s.toggleFavorite)
   const filterCommentary = settings?.filterCommentary ?? true
@@ -35,6 +75,7 @@ export function Player(): JSX.Element {
 
   const containerRef = useRef<HTMLDivElement>(null)
   const artRef = useRef<Artplayer | null>(null)
+  const preserveFsRef = useRef(false)
 
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -49,11 +90,46 @@ export function Player(): JSX.Element {
   /** 手動顯示嗅探視窗觸發器（遞增以重跑嗅探） */
   const [manualSniffTick, setManualSniffTick] = useState(0)
   const lastSniffUrlRef = useRef('')
+  /** 續播提示（秒數，>0 時在左上角顯示「已從 XX:XX 續播 · 重頭播放」） */
+  const [resumedAt, setResumedAt] = useState(0)
+  /** 自動連播倒數（秒，null 表示未觸發） */
+  const [autoNextSec, setAutoNextSec] = useState<number | null>(null)
+  const autoNextTriggeredRef = useRef(false)
+  const [skipVer, setSkipVer] = useState(0)
 
   const detail = details[detailKey(siteKey, vodId)]
   const site = sites.find((s) => s.key === siteKey)
   const line = detail?.lines[lineIndex]
   const episode = line?.episodes[epIndex]
+  const showSkipKey = useMemo(
+    () => (detail?.vod_name ? normalizeName(detail.vod_name) : `${siteKey}:${vodId}`),
+    [detail?.vod_name, siteKey, vodId]
+  )
+  const skipMarkers = useMemo<SkipMarkers>(() => {
+    void skipVer
+    return readSkipMap()[showSkipKey] ?? {}
+  }, [showSkipKey, skipVer])
+  const skipMarkersRef = useRef<SkipMarkers>(skipMarkers)
+  skipMarkersRef.current = skipMarkers
+
+  // 取得本集上次觀看進度（秒）
+  const savedPosition = useMemo(() => {
+    for (const group of history) {
+      for (const item of group.items) {
+        if (
+          item.siteKey === siteKey &&
+          item.vodId === vodId &&
+          item.lineIndex === lineIndex &&
+          item.epIndex === epIndex
+        ) {
+          return item.position || 0
+        }
+      }
+    }
+    return 0
+  }, [history, siteKey, vodId, lineIndex, epIndex])
+  const savedPosRef = useRef(savedPosition)
+  savedPosRef.current = savedPosition
 
   const referer = useMemo(() => {
     const api = site?.api ?? ''
@@ -98,10 +174,14 @@ export function Player(): JSX.Element {
     setResolving(false)
     setResolveNote('')
     setResolvedUrl('')
+    setResumedAt(0)
+    setAutoNextSec(null)
+    autoNextTriggeredRef.current = false
 
     let alive = true
     let art: Artplayer | null = null
     let lastSaved = 0
+    let resumeApplied = false
     const raw = episode.url
 
     // 觀看記錄：進播放頁就先記一條（position 0），之後由 timeupdate 定時重新整理進度。
@@ -132,10 +212,55 @@ export function Player(): JSX.Element {
       art.on('video:error', () => {
         setError('影片載入失敗，可能是地址已失效、需要 Referer，或者需要解析介面。')
       })
+      if (preserveFsRef.current) {
+        preserveFsRef.current = false
+        art.on('ready', () => {
+          if (art) art.fullscreen = true
+        })
+      }
+
+      const tryApplyResumeOrIntro = (): void => {
+        if (!art || resumeApplied) return
+        const dur = Number.isFinite(art.duration) ? art.duration : 0
+        if (dur <= 0) return
+        resumeApplied = true
+        const prevPos = savedPosRef.current
+        const intro = skipMarkersRef.current.introSec ?? 0
+        if (prevPos > 5 && dur - prevPos > 15) {
+          const target = Math.max(prevPos, intro)
+          art.currentTime = target
+          setResumedAt(target)
+        } else if (intro > 2 && dur - intro > 20) {
+          art.currentTime = intro
+          art.notice.show = `已自動跳過片頭（${formatClock(intro)}）`
+        }
+      }
+
+      art.on('video:loadedmetadata', tryApplyResumeOrIntro)
+      art.on('video:canplay', tryApplyResumeOrIntro)
       save(true)
-      art.on('video:timeupdate', () => save())
+      art.on('video:timeupdate', () => {
+        save()
+        if (!art || autoNextTriggeredRef.current) return
+        const outro = skipMarkersRef.current.outroRemainSec ?? 0
+        const dur = Number.isFinite(art.duration) ? art.duration : 0
+        if (outro > 0 && dur > 60 && art.currentTime > 30 && dur - art.currentTime <= outro) {
+          const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
+          if (hasNextEp) {
+            autoNextTriggeredRef.current = true
+            setAutoNextSec(3)
+          }
+        }
+      })
       art.on('video:pause', () => save(true))
-      art.on('video:ended', () => save(true))
+      art.on('video:ended', () => {
+        save(true)
+        const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
+        if (hasNextEp && !autoNextTriggeredRef.current) {
+          autoNextTriggeredRef.current = true
+          setAutoNextSec(3)
+        }
+      })
     }
 
     const boot = async (): Promise<void> => {
@@ -253,6 +378,64 @@ export function Player(): JSX.Element {
     return i !== lineIndex && isDirectMedia(detail.lines[i]?.episodes[0]?.url ?? '') ? i : -1
   }, [direct, detail, lineIndex])
 
+  const totalEps = line?.episodes.length ?? 0
+  const goToEpisode = useCallback(
+    (index: number, keepFs = false): void => {
+      if (keepFs && document.fullscreenElement) {
+        preserveFsRef.current = true
+      }
+      navigate(
+        `/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${lineIndex}/${index}`
+      )
+    },
+    [navigate, siteKey, vodId, lineIndex]
+  )
+
+  // 續播浮動提示 6 秒後自動淡出
+  useEffect(() => {
+    if (resumedAt <= 0) return
+    const t = window.setTimeout(() => setResumedAt(0), 6000)
+    return () => window.clearTimeout(t)
+  }, [resumedAt])
+
+  // 播完／片尾自動連播 3 秒倒數（維持全螢幕狀態）
+  useEffect(() => {
+    if (autoNextSec === null) return
+    if (autoNextSec <= 0) {
+      setAutoNextSec(null)
+      if (epIndex < totalEps - 1) goToEpisode(epIndex + 1, true)
+      return
+    }
+    const t = window.setTimeout(() => setAutoNextSec((s) => (s === null ? null : s - 1)), 1000)
+    return () => window.clearTimeout(t)
+  }, [autoNextSec, epIndex, totalEps, goToEpisode])
+
+  // 鍵盤快捷鍵：N 下一集 / P 上一集
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return
+      const target = e.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if ((e.key === 'n' || e.key === 'N') && epIndex < totalEps - 1) {
+        e.preventDefault()
+        goToEpisode(epIndex + 1, true)
+      } else if ((e.key === 'p' || e.key === 'P') && epIndex > 0) {
+        e.preventDefault()
+        goToEpisode(epIndex - 1, true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [epIndex, totalEps, goToEpisode])
+
   if (loading && !detail) {
     return (
       <div className="page">
@@ -304,10 +487,43 @@ export function Player(): JSX.Element {
   const episodes = line?.episodes ?? []
   const prev = epIndex > 0 ? epIndex - 1 : -1
   const next = epIndex < episodes.length - 1 ? epIndex + 1 : -1
-  const goTo = (index: number): void => {
-    navigate(
-      `/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${lineIndex}/${index}`
-    )
+  const goTo = (index: number): void => goToEpisode(index, false)
+
+  const setIntroHere = (): void => {
+    const cur = Math.floor(artRef.current?.currentTime || 0)
+    if (cur <= 0) {
+      notify('請在影片播放到片頭結束處再點擊設定', 'warn')
+      return
+    }
+    saveSkipMarker(showSkipKey, { introSec: cur })
+    setSkipVer((v) => v + 1)
+    notify(`已為「${detail.vod_name}」設定跳過片頭：${formatClock(cur)}`, 'success')
+  }
+
+  const clearIntro = (): void => {
+    saveSkipMarker(showSkipKey, { introSec: 0 })
+    setSkipVer((v) => v + 1)
+    notify('已清除片頭跳過設定', 'info')
+  }
+
+  const setOutroHere = (): void => {
+    const art = artRef.current
+    const dur = art && Number.isFinite(art.duration) ? art.duration : 0
+    const cur = art?.currentTime || 0
+    const remain = Math.floor(dur - cur)
+    if (dur <= 0 || remain <= 5) {
+      notify('請在影片播放到片尾開始處再點擊設定', 'warn')
+      return
+    }
+    saveSkipMarker(showSkipKey, { outroRemainSec: remain })
+    setSkipVer((v) => v + 1)
+    notify(`已為「${detail.vod_name}」設定片尾提前連播：剩餘 ${formatClock(remain)}`, 'success')
+  }
+
+  const clearOutro = (): void => {
+    saveSkipMarker(showSkipKey, { outroRemainSec: 0 })
+    setSkipVer((v) => v + 1)
+    notify('已清除片尾跳過設定', 'info')
   }
 
   return (
@@ -328,6 +544,79 @@ export function Player(): JSX.Element {
         <div className="player-main">
           <div className="player-stage">
             <div ref={containerRef} className="player-stage-inner" />
+            {resumedAt > 0 ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 14,
+                  left: 14,
+                  zIndex: 45,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(15, 23, 42, 0.82)',
+                  backdropFilter: 'blur(8px)',
+                  color: '#f8fafc',
+                  fontSize: 12
+                }}
+              >
+                <span>已從 {formatClock(resumedAt)} 續播</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                  onClick={() => {
+                    if (artRef.current) artRef.current.currentTime = 0
+                    setResumedAt(0)
+                  }}
+                >
+                  重頭播放
+                </button>
+              </div>
+            ) : null}
+            {autoNextSec !== null && next >= 0 ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 16,
+                  bottom: 64,
+                  zIndex: 46,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'rgba(15, 23, 42, 0.88)',
+                  backdropFilter: 'blur(10px)',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  color: '#f8fafc',
+                  fontSize: 12.5
+                }}
+              >
+                <span>
+                  {autoNextSec} 秒後播放「{episodes[next]?.name ?? '下一集'}」
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setAutoNextSec(null)
+                    goToEpisode(next, true)
+                  }}
+                >
+                  立即播放
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setAutoNextSec(null)}
+                >
+                  取消
+                </button>
+              </div>
+            ) : null}
             {resolving ? (
               <div className="player-stage-note">
                 <span className="spin" />
@@ -356,10 +645,49 @@ export function Player(): JSX.Element {
               type="button"
               className="btn btn-sm"
               disabled={next < 0}
+              title="下一集（快捷鍵 N）"
               onClick={() => goTo(next)}
             >
               下一集 <Icon name="chevron-right" size={13} />
             </button>
+            {skipMarkers.introSec ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="點擊清除本劇片頭跳過"
+                onClick={clearIntro}
+              >
+                片頭 {formatClock(skipMarkers.introSec)} ×
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="將目前播放時間設為本劇片頭結束點（換集自動跳過）"
+                onClick={setIntroHere}
+              >
+                設片頭
+              </button>
+            )}
+            {skipMarkers.outroRemainSec ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="點擊清除本劇片尾跳過"
+                onClick={clearOutro}
+              >
+                片尾 {formatClock(skipMarkers.outroRemainSec)} ×
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="將目前剩餘時間設為本劇片尾長度（播放至此自動倒數連播）"
+                onClick={setOutroHere}
+              >
+                設片尾
+              </button>
+            )}
             <span className="grow" />
             {!direct ? (
               <button

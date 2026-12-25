@@ -44,10 +44,10 @@ export function Home(): JSX.Element {
           TVBox Desktop - Y.K優化版 <span className="tag tag-accent" style={{ verticalAlign: 'middle', marginLeft: 8 }}>v1.0.0</span>
         </h1>
         <p className="hero-sub">
-          純白極簡的 Windows 影視聚合用戶端 · 繁體中文（台灣用語）· 配置訂閱 · 分類瀏覽 · 多線路選集播放 · 電視直播。
-          <b> v1.0.0 最新更新</b>：全面繁體中文化與台灣用語校對（分類、分組與片名比對相容簡繁來源）、
-          <b>內建播放器即時 WebGL 影片畫質優化</b>（支援 <b>CAS 銳化</b> / <b>FSR 1.0 邊緣自適應升頻</b> / <b>Anime4K 動漫線條重建</b>，點播與直播皆可用並記住偏好，遇 CORS 限制自動優雅降級），
-          以及修正 Windows 批次啟動檔 UTF-8 編碼問題。
+          極簡高效的 Windows 影視聚合用戶端 · 繁體中文（台灣用語）· 支援淺色／深色一鍵切換 · 配置訂閱 · 分類瀏覽 · 影視源優先排序 · 電視直播。
+          <b> Y.K 優化版特色</b>：內建 <b>WebGL2 AI CNN 超解析度</b>（FSRCNNX / Anime4K / SMAA / RTX VSR 直通）、
+          <b>DirectML AI 動態補幀</b>（RIFE 光流 ＋ 四段效能保護）、<b>即時 OCR 繁體字幕重繪與外掛字幕</b>、
+          <b>內建瀏覽器串流嗅探</b>（整合 4kvm.net），以及追劇自動續播、片頭片尾跳過與 3 秒倒數自動連播。
         </p>
         <div className="hero-actions">
           <NavLink to="/settings" className="btn btn-primary">
