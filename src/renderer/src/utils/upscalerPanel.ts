@@ -320,7 +320,17 @@ function ensureStyles(): void {
 interface SliderDef {
   key: keyof Pick<
     UpscaleParams,
-    'denoise' | 'sharpness' | 'texture' | 'clarity' | 'dehaze' | 'vibrance' | 'contrast' | 'exposure'
+    | 'denoise'
+    | 'deband'
+    | 'sharpness'
+    | 'texture'
+    | 'clarity'
+    | 'dehaze'
+    | 'hdrEnhance'
+    | 'vibrance'
+    | 'contrast'
+    | 'exposure'
+    | 'grain'
   >
   label: string
   min: number
@@ -331,10 +341,12 @@ interface SliderDef {
 
 const SLIDERS: SliderDef[] = [
   { key: 'denoise', label: '雙邊降噪（空間去雜訊）', min: 0, max: 100 },
+  { key: 'deband', label: 'Deband 去色帶斷層（暗部／天空）', min: 0, max: 100 },
   { key: 'sharpness', label: 'RCAS 自適應銳化', min: 0, max: 100 },
   { key: 'texture', label: '紋理 Texture（微細節）', min: 0, max: 100 },
   { key: 'clarity', label: '清晰度 Clarity（局部對比）', min: 0, max: 100 },
   { key: 'dehaze', label: '去朦朧 Dehaze（通透度）', min: 0, max: 100 },
+  { key: 'hdrEnhance', label: '類 HDR 光影增強（暗部＋高光）', min: 0, max: 100 },
   {
     key: 'vibrance',
     label: '自然飽和度 Vibrance',
@@ -355,11 +367,20 @@ const SLIDERS: SliderDef[] = [
     min: -50,
     max: 50,
     format: (v) => (v > 0 ? `+${v}` : `${v}`)
+  },
+  {
+    key: 'grain',
+    label: '電影微顆粒 Film Grain',
+    min: 0,
+    max: 30,
+    format: (v) => `${v}%`
   }
 ]
 
 const SCALERS: Array<{ id: ScalerAlgorithm; label: string }> = [
   { id: 'none', label: '關閉' },
+  { id: 'artcnn_c4f16', label: 'ArtCNN C4F16 (標準)' },
+  { id: 'artcnn_c4f32', label: 'ArtCNN C4F32 (極致)' },
   { id: 'fsrcnnx', label: 'FSRCNNX (真人 CNN)' },
   { id: 'anime4k_cnn', label: 'Anime4K (動畫 CNN)' },
   { id: 'rtx_vsr', label: 'RTX VSR (硬體直通)' }
@@ -382,7 +403,7 @@ export function createUpscalerPanel(
     interp: { ...initialState.interp }
   }
   let lastScaler: Exclude<ScalerAlgorithm, 'none'> =
-    initialState.params.scaler !== 'none' ? initialState.params.scaler : 'fsrcnnx'
+    initialState.params.scaler !== 'none' ? initialState.params.scaler : 'artcnn_c4f16'
   let lastDenoise = initialState.params.denoise > 0 ? initialState.params.denoise : 24
 
   const panel = document.createElement('div')
@@ -486,10 +507,11 @@ export function createUpscalerPanel(
       lastScaler = currentState.params.scaler
       ctrl.updateParams({ scaler: 'none' })
     } else {
-      const nextScaler = lastScaler === 'rtx_vsr' ? 'fsrcnnx' : lastScaler
+      const nextScaler = lastScaler === 'rtx_vsr' ? 'artcnn_c4f16' : lastScaler
       ctrl.updateParams({
         scaler: nextScaler,
-        sharpness: currentState.params.sharpness > 0 ? currentState.params.sharpness : 36
+        chromaUpscale: true,
+        sharpness: currentState.params.sharpness > 0 ? currentState.params.sharpness : 32
       })
     }
   })
@@ -611,7 +633,7 @@ export function createUpscalerPanel(
 
   const makeToggle = (
     text: string,
-    key: 'temporalDenoise' | 'smaa' | 'oklabProtect' | 'dither'
+    key: 'temporalDenoise' | 'chromaUpscale' | 'smaa' | 'oklabProtect' | 'dither'
   ): { wrap: HTMLLabelElement; input: HTMLInputElement } => {
     const wrap = document.createElement('label')
     wrap.className = 'tvbox-up-toggle'
@@ -629,10 +651,12 @@ export function createUpscalerPanel(
     return { wrap, input }
   }
   const temporalToggle = makeToggle('時域防閃爍', 'temporalDenoise')
+  const chromaToggle = makeToggle('色度邊緣重建', 'chromaUpscale')
   const smaaToggle = makeToggle('3-Pass SMAA', 'smaa')
   const oklabToggle = makeToggle('Oklab 保護', 'oklabProtect')
   const ditherToggle = makeToggle('TPDF 抑色帶', 'dither')
   toggles.appendChild(temporalToggle.wrap)
+  toggles.appendChild(chromaToggle.wrap)
   toggles.appendChild(smaaToggle.wrap)
   toggles.appendChild(oklabToggle.wrap)
   toggles.appendChild(ditherToggle.wrap)
@@ -681,11 +705,15 @@ export function createUpscalerPanel(
 
     const srOn = currentState.params.scaler !== 'none'
     const srName =
-      currentState.params.scaler === 'fsrcnnx'
-        ? 'FSRCNNX x2 CNN'
-        : currentState.params.scaler === 'anime4k_cnn'
-          ? 'Anime4K CNN'
-          : 'RTX VSR 硬體直通'
+      currentState.params.scaler === 'artcnn_c4f16'
+        ? 'ArtCNN C4F16'
+        : currentState.params.scaler === 'artcnn_c4f32'
+          ? 'ArtCNN C4F32 極致'
+          : currentState.params.scaler === 'fsrcnnx'
+            ? 'FSRCNNX x2 CNN'
+            : currentState.params.scaler === 'anime4k_cnn'
+              ? 'Anime4K CNN'
+              : 'RTX VSR 硬體直通'
     qSr.card.classList.toggle('active', srOn)
     qSr.sub.textContent = srOn ? `已開啟 · ${srName}` : '已關閉'
 
@@ -707,6 +735,7 @@ export function createUpscalerPanel(
       if (valEl) valEl.textContent = def.format ? def.format(v) : String(v)
     }
     temporalToggle.input.checked = currentState.params.temporalDenoise
+    chromaToggle.input.checked = currentState.params.chromaUpscale
     smaaToggle.input.checked = currentState.params.smaa
     oklabToggle.input.checked = currentState.params.oklabProtect
     ditherToggle.input.checked = currentState.params.dither

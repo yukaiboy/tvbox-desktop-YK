@@ -10,6 +10,10 @@ export interface CnnPassDef {
   binds: string[]
   save: string
   scale: number
+  /** 選用獨立寬度倍率（例如 ArtCNN C4F32 中間張量為 4W×2H）；未填時沿用 scale */
+  scaleX?: number
+  /** 選用獨立高度倍率；未填時沿用 scale */
+  scaleY?: number
   frag: string
 }
 

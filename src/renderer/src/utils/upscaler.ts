@@ -60,19 +60,51 @@ function loadSmaaModuleAsync(onLoaded: () => void): typeof import('@/utils/smaaL
   return null
 }
 
+let artcnnModuleCache: typeof import('@/utils/artcnnModels') | null = null
+let artcnnModulePromise: Promise<typeof import('@/utils/artcnnModels')> | null = null
+function loadArtCnnModuleAsync(onLoaded: () => void): typeof import('@/utils/artcnnModels') | null {
+  if (artcnnModuleCache) return artcnnModuleCache
+  if (!artcnnModulePromise) {
+    artcnnModulePromise = import('@/utils/artcnnModels').then((mod) => {
+      artcnnModuleCache = mod
+      return mod
+    })
+  }
+  void artcnnModulePromise.then(() => onLoaded())
+  return null
+}
+
 export type { FpsInterpParams, FpsRuntimeStats }
 export { DEFAULT_FPS_INTERP, getFpsModeLabel, getFpsModeShortLabel, isAiInterpMode }
 
-export type UpscalePresetId = 'off' | 'clarity' | 'cinema' | 'restore' | 'anime' | 'rtx' | 'custom'
-export type ScalerAlgorithm = 'none' | 'fsrcnnx' | 'anime4k_cnn' | 'rtx_vsr'
+export type UpscalePresetId =
+  | 'off'
+  | 'clarity'
+  | 'ultra'
+  | 'cinema'
+  | 'restore'
+  | 'anime'
+  | 'rtx'
+  | 'custom'
+export type ScalerAlgorithm =
+  | 'none'
+  | 'artcnn_c4f16'
+  | 'artcnn_c4f32'
+  | 'fsrcnnx'
+  | 'anime4k_cnn'
+  | 'rtx_vsr'
 
 export interface UpscaleParams {
   /** 雙邊均值降噪強度（0..100） */
   denoise: number
   /** 時域防閃爍／去噪（上一幀 FBO EMA + 3×3 鄰域鉗位防鬼影） */
   temporalDenoise: boolean
+  /** mpv 級 Deband 去色帶斷層強度（0..100） */
+  deband: number
   /** 超解析度演算法 */
   scaler: ScalerAlgorithm
+  /** 亮度導向色度邊緣重建（類 KrigBilateral，消除 4:2:0 色暈） */
+  chromaUpscale: boolean
   /** RCAS 銳化強度（0..100） */
   sharpness: number
   /** 細微紋理 Texture（0..100） */
@@ -81,12 +113,16 @@ export interface UpscaleParams {
   clarity: number
   /** 暗通道去朦朧 Dehaze（0..100） */
   dehaze: number
+  /** 類 HDR 動態光影增強（暗部拉升＋高光柔滾降，0..100） */
+  hdrEnhance: number
   /** 自然飽和度 Vibrance（-50..50） */
   vibrance: number
   /** 對比度 Contrast（-50..50） */
   contrast: number
   /** 曝光補償 Exposure（-50..50，對應 ±0.75 EV） */
   exposure: number
+  /** 電影微顆粒 Film Grain（0..30） */
+  grain: number
   /** Oklab 感知色彩與高光保護 */
   oklabProtect: boolean
   /** 完整 3-Pass SMAA 抗鋸齒 */
@@ -114,14 +150,18 @@ export interface UpscaleState {
 export const OFF_PARAMS: UpscaleParams = {
   denoise: 0,
   temporalDenoise: false,
+  deband: 0,
   scaler: 'none',
+  chromaUpscale: false,
   sharpness: 0,
   texture: 0,
   clarity: 0,
   dehaze: 0,
+  hdrEnhance: 0,
   vibrance: 0,
   contrast: 0,
   exposure: 0,
+  grain: 0,
   oklabProtect: true,
   smaa: false,
   dither: false
@@ -137,20 +177,49 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
   },
   {
     id: 'clarity',
-    label: '清晰影視（CNN）',
-    shortLabel: 'CNN 清晰',
-    description: 'FSRCNNX x2 真人神經網路超分 + SMAA 抗鋸齒 + 細節通透',
+    label: '清晰影視（ArtCNN）',
+    shortLabel: 'ArtCNN',
+    description: 'ArtCNN C4F16 新一代 2× 超分 + 亮度導向色度重建 + 輕量去色帶與 SMAA',
     params: {
-      denoise: 16,
+      denoise: 14,
       temporalDenoise: true,
-      scaler: 'fsrcnnx',
-      sharpness: 38,
-      texture: 26,
-      clarity: 24,
-      dehaze: 16,
+      deband: 22,
+      scaler: 'artcnn_c4f16',
+      chromaUpscale: true,
+      sharpness: 32,
+      texture: 24,
+      clarity: 22,
+      dehaze: 14,
+      hdrEnhance: 18,
       vibrance: 10,
       contrast: 8,
       exposure: 0,
+      grain: 0,
+      oklabProtect: true,
+      smaa: true,
+      dither: true
+    }
+  },
+  {
+    id: 'ultra',
+    label: '極致畫質（ArtCNN C4F32）',
+    shortLabel: 'ArtCNN 極致',
+    description: '32 通道高階 ArtCNN C4F32 超分 + 色度重建 + 類 HDR 光影增強（建議獨立顯卡）',
+    params: {
+      denoise: 12,
+      temporalDenoise: true,
+      deband: 28,
+      scaler: 'artcnn_c4f32',
+      chromaUpscale: true,
+      sharpness: 28,
+      texture: 28,
+      clarity: 26,
+      dehaze: 18,
+      hdrEnhance: 28,
+      vibrance: 12,
+      contrast: 10,
+      exposure: 0,
+      grain: 6,
       oklabProtect: true,
       smaa: true,
       dither: true
@@ -158,20 +227,24 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
   },
   {
     id: 'cinema',
-    label: '電影質感（CNN）',
-    shortLabel: 'CNN 電影',
-    description: 'FSRCNNX x2 + 去朦朧與局部對比 + Oklab 高光保護',
+    label: '電影質感（HDR + 顆粒）',
+    shortLabel: '電影 HDR',
+    description: 'ArtCNN C4F16 + 類 HDR 暗部拉升與高光保護 + 細緻電影微顆粒',
     params: {
       denoise: 12,
       temporalDenoise: true,
-      scaler: 'fsrcnnx',
-      sharpness: 28,
+      deband: 26,
+      scaler: 'artcnn_c4f16',
+      chromaUpscale: true,
+      sharpness: 24,
       texture: 22,
-      clarity: 34,
-      dehaze: 28,
+      clarity: 32,
+      dehaze: 26,
+      hdrEnhance: 42,
       vibrance: 14,
-      contrast: 16,
-      exposure: 4,
+      contrast: 14,
+      exposure: 2,
+      grain: 12,
       oklabProtect: true,
       smaa: true,
       dither: true
@@ -179,20 +252,24 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
   },
   {
     id: 'restore',
-    label: '強效修復（CNN）',
-    shortLabel: 'CNN 修復',
-    description: '針對低碼率模糊串流的強力空間＋時域降噪與 FSRCNNX 重建',
+    label: '強效修復（去色帶 + CNN）',
+    shortLabel: '強效修復',
+    description: '專治低碼率模糊／色塊斷層串流：強力 Deband + 空間時域降噪 + ArtCNN 重建',
     params: {
-      denoise: 52,
+      denoise: 48,
       temporalDenoise: true,
-      scaler: 'fsrcnnx',
-      sharpness: 55,
-      texture: 38,
-      clarity: 36,
-      dehaze: 30,
+      deband: 62,
+      scaler: 'artcnn_c4f16',
+      chromaUpscale: true,
+      sharpness: 50,
+      texture: 34,
+      clarity: 34,
+      dehaze: 28,
+      hdrEnhance: 22,
       vibrance: 12,
       contrast: 12,
       exposure: 4,
+      grain: 8,
       oklabProtect: true,
       smaa: true,
       dither: true
@@ -200,20 +277,24 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
   },
   {
     id: 'anime',
-    label: '動畫強化（CNN）',
+    label: '動畫強化（A4K CNN）',
     shortLabel: 'A4K CNN',
-    description: 'Anime4K Restore CNN (M) 真正神經網路重建線條 + SMAA 抗鋸齒',
+    description: 'Anime4K Restore CNN (M) 動畫線條重建 + 去色帶斷層 + 色度邊緣重建',
     params: {
-      denoise: 22,
+      denoise: 20,
       temporalDenoise: true,
+      deband: 38,
       scaler: 'anime4k_cnn',
-      sharpness: 42,
+      chromaUpscale: true,
+      sharpness: 38,
       texture: 14,
       clarity: 18,
       dehaze: 12,
+      hdrEnhance: 14,
       vibrance: 16,
       contrast: 10,
       exposure: 0,
+      grain: 0,
       oklabProtect: true,
       smaa: true,
       dither: true
@@ -259,6 +340,7 @@ export function loadUpscaleState(): UpscaleState {
     const validPreset: UpscalePresetId =
       parsed.presetId === 'off' ||
       parsed.presetId === 'clarity' ||
+      parsed.presetId === 'ultra' ||
       parsed.presetId === 'cinema' ||
       parsed.presetId === 'restore' ||
       parsed.presetId === 'anime' ||
@@ -270,6 +352,8 @@ export function loadUpscaleState(): UpscaleState {
     const clamp = (v: unknown, lo: number, hi: number, def: number): number =>
       typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def
     const scaler: ScalerAlgorithm =
+      p?.scaler === 'artcnn_c4f16' ||
+      p?.scaler === 'artcnn_c4f32' ||
       p?.scaler === 'fsrcnnx' ||
       p?.scaler === 'anime4k_cnn' ||
       p?.scaler === 'rtx_vsr' ||
@@ -297,14 +381,18 @@ export function loadUpscaleState(): UpscaleState {
       params: {
         denoise: clamp(p?.denoise, 0, 100, 0),
         temporalDenoise: Boolean(p?.temporalDenoise),
+        deband: clamp(p?.deband, 0, 100, 0),
         scaler,
+        chromaUpscale: Boolean(p?.chromaUpscale),
         sharpness: clamp(p?.sharpness, 0, 100, 0),
         texture: clamp(p?.texture, 0, 100, 0),
         clarity: clamp(p?.clarity, 0, 100, 0),
         dehaze: clamp(p?.dehaze, 0, 100, 0),
+        hdrEnhance: clamp(p?.hdrEnhance, 0, 100, 0),
         vibrance: clamp(p?.vibrance, -50, 50, 0),
         contrast: clamp(p?.contrast, -50, 50, 0),
         exposure: clamp(p?.exposure, -50, 50, 0),
+        grain: clamp(p?.grain, 0, 30, 0),
         oklabProtect: p?.oklabProtect !== false,
         smaa: Boolean(p?.smaa),
         dither: Boolean(p?.dither)
@@ -343,14 +431,18 @@ export function isWebglActive(p: UpscaleParams, interp?: FpsInterpParams): boole
   return (
     p.denoise > 0 ||
     p.temporalDenoise ||
+    p.deband > 0 ||
     p.scaler !== 'none' ||
+    p.chromaUpscale ||
     p.sharpness > 0 ||
     p.texture > 0 ||
     p.clarity > 0 ||
     p.dehaze > 0 ||
+    p.hdrEnhance > 0 ||
     p.vibrance !== 0 ||
     p.contrast !== 0 ||
     p.exposure !== 0 ||
+    p.grain > 0 ||
     p.smaa ||
     p.dither
   )
@@ -474,7 +566,57 @@ void main() {
 `
 
 /**
- * FSRCNNX 輔助 Pass：抽取 BT.709 亮度供 CNN 推論
+ * Pass 1c：mpv 級 Deband 去色帶斷層（2 次迭代 × 4 方向隨機抖動取樣＋邊緣保護閾值）
+ * 專治低碼率 m3u8 暗部、天空、煙霧與動漫色塊斷層，同時保護物體輪廓與字幕不模糊。
+ */
+const FRAG_DEBAND = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+uniform float uStrength;
+uniform float uSeed;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec3 col = texture(uTex, vUv).rgb;
+  // 邊緣保護閾值與取樣半徑隨強度自適應調整
+  float baseThresh = mix(0.012, 0.052, uStrength);
+  float baseRadius = mix(6.0, 18.0, uStrength);
+
+  for (int iter = 1; iter <= 2; ++iter) {
+    float fi = float(iter);
+    float r = baseRadius * fi * (0.55 + 0.45 * hash12(gl_FragCoord.xy + vec2(uSeed * 17.3 + fi * 31.1, fi * 13.7)));
+    float ang = 6.2831853 * hash12(gl_FragCoord.xy + vec2(fi * 47.9, uSeed * 23.1 + fi * 11.3));
+    vec2 dir = vec2(cos(ang), sin(ang)) * r * px;
+    vec2 perp = vec2(-dir.y, dir.x);
+
+    vec3 s1 = texture(uTex, clamp(vUv + dir, vec2(0.0), vec2(1.0))).rgb;
+    vec3 s2 = texture(uTex, clamp(vUv - dir, vec2(0.0), vec2(1.0))).rgb;
+    vec3 s3 = texture(uTex, clamp(vUv + perp, vec2(0.0), vec2(1.0))).rgb;
+    vec3 s4 = texture(uTex, clamp(vUv - perp, vec2(0.0), vec2(1.0))).rgb;
+    vec3 avg = 0.25 * (s1 + s2 + s3 + s4);
+
+    vec3 diff = abs(col - avg);
+    float maxDiff = max(diff.r, max(diff.g, diff.b));
+    float thresh = baseThresh * fi;
+    // 平緩色塊區才平滑，遇見真實邊緣快速退回原色
+    float w = 1.0 - smoothstep(thresh * 0.45, thresh, maxDiff);
+    col = mix(col, avg, w * mix(0.55, 0.88, uStrength));
+  }
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+/**
+ * CNN 輔助 Pass：抽取 BT.709 亮度供 FSRCNNX / ArtCNN 推論
  */
 const FRAG_EXTRACT_LUMA = /* glsl */ `#version 300 es
 precision highp float;
@@ -489,7 +631,9 @@ void main() {
 `
 
 /**
- * FSRCNNX 輔助 Pass：將 2× CNN 輸出亮度與原圖色度精準合併為全彩 RGB
+ * CNN 輔助 Pass：將 2× 超分亮度與原圖色度合併為全彩 RGB；
+ * 當 uChromaGuided == 1 時，以高解析度亮度邊緣引導 3×3 鄰域做雙邊色度重建（類 KrigBilateral），
+ * 消除 4:2:0 壓縮常見的紅藍滲色與模糊色邊。
  */
 const FRAG_MERGE_LUMA = /* glsl */ `#version 300 es
 precision highp float;
@@ -497,12 +641,37 @@ in vec2 vUv;
 out vec4 fragColor;
 uniform sampler2D uColorTex;
 uniform sampler2D uHiLumaTex;
+uniform vec2 uColorSize;
+uniform int uChromaGuided;
 ${GLSL_COMMON}
 void main() {
   vec3 rgb = texture(uColorTex, vUv).rgb;
   float origY = luma709(rgb);
   float hiY = texture(uHiLumaTex, vUv).r;
-  vec3 outRgb = rgb + vec3(hiY - origY);
+  if (uChromaGuided == 0) {
+    vec3 outRgb = rgb + vec3(hiY - origY);
+    fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  vec2 px = 1.0 / max(uColorSize, vec2(1.0));
+  vec3 chromaAcc = vec3(0.0);
+  float wSum = 0.0;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      vec3 s = texture(uColorTex, clamp(vUv + vec2(float(dx), float(dy)) * px, vec2(0.0), vec2(1.0))).rgb;
+      float sy = luma709(s);
+      float spatialW = (dx == 0 && dy == 0) ? 1.5 : ((dx == 0 || dy == 0) ? 1.0 : 0.65);
+      float dY = sy - hiY;
+      // 亮度越接近目標高解析度亮度 hiY 的鄰點，其色度貢獻權重越高
+      float rangeW = exp(-dY * dY * 68.0);
+      float w = spatialW * rangeW;
+      chromaAcc += (s - vec3(sy)) * w;
+      wSum += w;
+    }
+  }
+  vec3 guidedChroma = wSum > 1e-4 ? (chromaAcc / wSum) : (rgb - vec3(origY));
+  vec3 outRgb = vec3(hiY) + guidedChroma;
   fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
 }
 `
@@ -610,6 +779,7 @@ uniform vec2 uTexSize;
 uniform float uTexture;
 uniform float uClarity;
 uniform float uDehaze;
+uniform float uHdrEnhance;
 uniform float uVibrance;
 uniform float uContrast;
 uniform float uExposure;
@@ -727,6 +897,23 @@ void main() {
     float v = uDehaze * min(0.9 * clamp(lowBase.y, 0.0, 1.0) + 0.035, 0.5 * max(own, 0.0));
     vec3 clipped = min(c, vec3(1.0));
     c = (clipped - v) / max(1.0 - v, 0.15) + (c - clipped);
+  }
+
+  // 類 HDR 動態光影增強：保留純黑底位同時拉升暗部細節，並以 Filmic 曲線柔壓高光防死白
+  if (uHdrEnhance > 0.001) {
+    float y = luma709(max(c, 0.0));
+    float blackFloor = smoothstep(0.002, 0.035, y);
+    float shadowMask = pow(1.0 - clamp(y * 2.3, 0.0, 1.0), 2.0) * blackFloor;
+    float shadowGain = 1.0 + uHdrEnhance * 0.52 * shadowMask;
+    float midPunch = 1.0 + uHdrEnhance * 0.12 * (clamp(y, 0.0, 1.0) - 0.35);
+    c *= shadowGain * midPunch;
+    // 高光柔滾降（避免天空、霓虹與反光過曝裁切）
+    float y2 = luma709(max(c, 0.0));
+    if (y2 > 0.62) {
+      float excess = y2 - 0.62;
+      float rolled = 0.62 + 0.38 * (1.0 - exp(-excess / max(0.38 * (1.0 + (1.0 - uHdrEnhance) * 0.8), 0.1)));
+      c *= mix(1.0, rolled / max(y2, 1e-4), uHdrEnhance * 0.85);
+    }
   }
 
   if (abs(uExposure) > 0.001) {
@@ -955,7 +1142,7 @@ void main() {
 `
 
 /**
- * Pass 5 (Final)：TPDF 輸出抖動（HdrColor.hlsli OutputDither）+ A/B 分屏輸出
+ * Pass 5 (Final)：電影微顆粒 + TPDF 輸出抖動（HdrColor.hlsli OutputDither）+ A/B 分屏輸出
  */
 const FRAG_FINAL = /* glsl */ `#version 300 es
 precision highp float;
@@ -964,6 +1151,8 @@ out vec4 fragColor;
 uniform sampler2D uEnhancedTex;
 uniform sampler2D uOriginalTex;
 uniform int uDither;
+uniform float uGrain;
+uniform float uGrainSeed;
 uniform int uAbCompare;
 uniform float uAbPos;
 
@@ -979,6 +1168,15 @@ vec3 tpdfDither(vec3 c, vec2 fragCoord) {
   return clamp(c + vec3((n1 - n2) / 255.0), 0.0, 1.0);
 }
 
+vec3 applyFilmGrain(vec3 c, vec2 fragCoord, float strength, float seed) {
+  float n1 = hash12(fragCoord + vec2(seed * 13.7, seed * 29.3));
+  float n2 = hash12(fragCoord + vec2(seed * 41.1 + 19.3, seed * 7.9 + 53.7));
+  float g = (n1 + n2 - 1.0);
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float midWeight = clamp(4.0 * y * (1.0 - y) * 0.85 + 0.15, 0.0, 1.0);
+  return clamp(c + vec3(g * strength * 0.11 * midWeight), 0.0, 1.0);
+}
+
 void main() {
   vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
   vec3 color;
@@ -986,6 +1184,9 @@ void main() {
     color = texture(uOriginalTex, uv).rgb;
   } else {
     color = texture(uEnhancedTex, uv).rgb;
+    if (uGrain > 0.001) {
+      color = applyFilmGrain(color, gl_FragCoord.xy, uGrain, uGrainSeed);
+    }
     if (uDither == 1) {
       color = tpdfDither(color, gl_FragCoord.xy);
     }
@@ -1413,6 +1614,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   let fboSrcPing: FboTarget | null = null
   let fboTempCurr: FboTarget | null = null
   let fboTempPrev: FboTarget | null = null
+  let fboDeband: FboTarget | null = null
   let fboLuma: FboTarget | null = null
   let fboHiLuma: FboTarget | null = null
   let fboOutA: FboTarget | null = null
@@ -1421,6 +1623,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   let fboLowB: FboTarget | null = null
   let fboSmaaEdges: FboTarget | null = null
   let fboSmaaWeights: FboTarget | null = null
+  let frameSeed = 0
 
   // 動態補 FPS 專用雙幀緩衝與光流／AI 貼圖
   let fboInterpPrev: FboTarget | null = null
@@ -1450,11 +1653,14 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   const cnnFbos = new Map<string, FboTarget>()
   let fsrcnnxCompiled: CompiledCnnPass[] | null = null
   let anime4kCompiled: CompiledCnnPass[] | null = null
+  let artcnn16Compiled: CompiledCnnPass[] | null = null
+  let artcnn32Compiled: CompiledCnnPass[] | null = null
 
   const programs: Partial<
     Record<
       | 'denoise'
       | 'temporal'
+      | 'deband'
       | 'extractLuma'
       | 'mergeLuma'
       | 'rcas'
@@ -1496,6 +1702,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
 
     programs.denoise = createProgram(gl, FRAG_DENOISE) ?? undefined
     programs.temporal = createProgram(gl, FRAG_TEMPORAL) ?? undefined
+    programs.deband = createProgram(gl, FRAG_DEBAND) ?? undefined
     programs.extractLuma = createProgram(gl, FRAG_EXTRACT_LUMA) ?? undefined
     programs.mergeLuma = createProgram(gl, FRAG_MERGE_LUMA) ?? undefined
     programs.rcas = createProgram(gl, FRAG_RCAS) ?? undefined
@@ -1606,8 +1813,38 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   }
 
   /** 延遲編譯 CNN 著色器，避免未啟用時拖慢首幀啟動 */
-  function ensureCnnCompiled(kind: 'fsrcnnx' | 'anime4k_cnn'): CompiledCnnPass[] | null {
+  function ensureCnnCompiled(
+    kind: 'fsrcnnx' | 'anime4k_cnn' | 'artcnn_c4f16' | 'artcnn_c4f32'
+  ): CompiledCnnPass[] | null {
     if (!gl) return null
+    if (kind === 'artcnn_c4f16' || kind === 'artcnn_c4f32') {
+      const artMod = loadArtCnnModuleAsync(() => {
+        if (!destroyed && isWebglActive(state.params, state.interp)) renderFrame()
+      })
+      if (!artMod) return null
+      if (kind === 'artcnn_c4f16') {
+        if (artcnn16Compiled) return artcnn16Compiled
+        const list: CompiledCnnPass[] = []
+        for (const def of artMod.ARTCNN_C4F16_PASSES) {
+          const prog = createProgram(gl, def.frag)
+          if (!prog) return null
+          list.push({ def, prog })
+        }
+        artcnn16Compiled = list
+        return list
+      } else {
+        if (artcnn32Compiled) return artcnn32Compiled
+        const list: CompiledCnnPass[] = []
+        for (const def of artMod.ARTCNN_C4F32_PASSES) {
+          const prog = createProgram(gl, def.frag)
+          if (!prog) return null
+          list.push({ def, prog })
+        }
+        artcnn32Compiled = list
+        return list
+      }
+    }
+
     const mod = loadCnnModuleAsync(() => {
       if (!destroyed && isWebglActive(state.params, state.interp)) renderFrame()
     })
@@ -1684,8 +1921,8 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     for (let i = 0; i < passes.length; i++) {
       const { def, prog } = passes[i]
       const isLast = i === passes.length - 1
-      const tw = baseW * def.scale
-      const th = baseH * def.scale
+      const tw = Math.round(baseW * (def.scaleX ?? def.scale))
+      const th = Math.round(baseH * (def.scaleY ?? def.scale))
 
       let dst: FboTarget | null
       if (isLast) {
@@ -1832,6 +2069,24 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       hasPrevFrame = false
     }
 
+    frameSeed = (frameSeed + 1) % 4096
+
+    // --- Pass 1c: mpv 級 Deband 去色帶斷層（原解析度執行，避免超分將色塊邊緣誤判為真細節） ---
+    if (p.deband > 0 && programs.deband) {
+      fboDeband = ensureFbo(gl, fboDeband, vw, vh, false)
+      if (fboDeband) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboDeband.fbo)
+        gl.viewport(0, 0, vw, vh)
+        bindProgram(programs.deband)
+        bindTex(0, curTex, gl.getUniformLocation(programs.deband, 'uTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.deband, 'uTexSize'), vw, vh)
+        gl.uniform1f(gl.getUniformLocation(programs.deband, 'uStrength'), p.deband / 100)
+        gl.uniform1f(gl.getUniformLocation(programs.deband, 'uSeed'), frameSeed)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        curTex = fboDeband.tex
+      }
+    }
+
     // 準備輸出解析度 ping-pong FBO
     fboOutA = ensureFbo(gl, fboOutA, ow, oh, false)
     fboOutB = ensureFbo(gl, fboOutB, ow, oh, false)
@@ -1848,11 +2103,17 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       outRead = tmp
     }
 
-    // --- Pass 2: 真正 AI CNN 超解析度 ---
-    if (p.scaler === 'fsrcnnx' && programs.extractLuma && programs.mergeLuma) {
-      const compiled = ensureCnnCompiled('fsrcnnx')
-      // 若影片本身超過 1080p，CNN 在原尺寸跑會過重，安全限制內部推論寬度 ≤ 1920
-      const cnnScale = vw > 1920 ? 1920 / vw : 1
+    // --- Pass 2: 真正 AI CNN 超解析度（ArtCNN C4F16 / ArtCNN C4F32 / FSRCNNX / Anime4K） ---
+    let chromaMerged = false
+    if (
+      (p.scaler === 'artcnn_c4f16' || p.scaler === 'artcnn_c4f32' || p.scaler === 'fsrcnnx') &&
+      programs.extractLuma &&
+      programs.mergeLuma
+    ) {
+      const compiled = ensureCnnCompiled(p.scaler)
+      // ArtCNN C4F32 32 通道運算量較大，安全上限 1280 寬；其餘上限 1920 寬以確保高幀率流暢
+      const maxCnnW = p.scaler === 'artcnn_c4f32' ? 1280 : 1920
+      const cnnScale = vw > maxCnnW ? maxCnnW / vw : 1
       const cw = Math.max(16, Math.round(vw * cnnScale))
       const ch = Math.max(16, Math.round(vh * cnnScale))
       fboLuma = ensureFbo(gl, fboLuma, cw, ch, floatFboSupported)
@@ -1866,17 +2127,20 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
         bindTex(0, curTex, gl.getUniformLocation(programs.extractLuma, 'uTex'))
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-        // 2b: 14-Pass FSRCNNX x2 神經網路推論
+        // 2b: CNN 2× 神經網路推論
         const hi = runCnnGraph(compiled, 'LUMA', fboLuma.tex, cw, ch, fboHiLuma)
         if (hi) {
-          // 2c: 2× 高解析度亮度與色度合併至輸出解析度
+          // 2c: 2× 高解析度亮度與色度合併（啟用 chromaUpscale 時執行亮度導向雙邊色度重建）
           gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
           gl.viewport(0, 0, ow, oh)
           bindProgram(programs.mergeLuma)
           bindTex(0, curTex, gl.getUniformLocation(programs.mergeLuma, 'uColorTex'))
           bindTex(1, hi.tex, gl.getUniformLocation(programs.mergeLuma, 'uHiLumaTex'))
+          gl.uniform2f(gl.getUniformLocation(programs.mergeLuma, 'uColorSize'), curW, curH)
+          gl.uniform1i(gl.getUniformLocation(programs.mergeLuma, 'uChromaGuided'), p.chromaUpscale ? 1 : 0)
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
           swapOut()
+          chromaMerged = true
         }
       }
     } else if (p.scaler === 'anime4k_cnn') {
@@ -1897,6 +2161,28 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       }
     }
 
+    // 若啟用色度邊緣重建但未使用 2× Luma CNN（如 Anime4K 或僅開啟色度重建），以當前亮度引導色度收斂
+    if (p.chromaUpscale && !chromaMerged && programs.extractLuma && programs.mergeLuma) {
+      fboLuma = ensureFbo(gl, fboLuma, curW, curH, floatFboSupported)
+      if (fboLuma) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboLuma.fbo)
+        gl.viewport(0, 0, curW, curH)
+        bindProgram(programs.extractLuma)
+        bindTex(0, curTex, gl.getUniformLocation(programs.extractLuma, 'uTex'))
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
+        gl.viewport(0, 0, ow, oh)
+        bindProgram(programs.mergeLuma)
+        bindTex(0, curTex, gl.getUniformLocation(programs.mergeLuma, 'uColorTex'))
+        bindTex(1, fboLuma.tex, gl.getUniformLocation(programs.mergeLuma, 'uHiLumaTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.mergeLuma, 'uColorSize'), curW, curH)
+        gl.uniform1i(gl.getUniformLocation(programs.mergeLuma, 'uChromaGuided'), 1)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        swapOut()
+      }
+    }
+
     // RCAS 自適應銳化（在目標解析度執行）
     if (p.sharpness > 0 && programs.rcas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
@@ -1909,11 +2195,12 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       swapOut()
     }
 
-    // --- Pass 3: Lightroom 細節增強 + Color Grade + Oklab 保護 ---
+    // --- Pass 3: Lightroom 細節增強 + 類 HDR 光影增強 + Color Grade + Oklab 保護 ---
     const needDetailLow = p.clarity > 0 || p.dehaze > 0
     const needDetailOrGrade =
       p.texture > 0 ||
       needDetailLow ||
+      p.hdrEnhance > 0 ||
       p.vibrance !== 0 ||
       p.contrast !== 0 ||
       p.exposure !== 0
@@ -1960,6 +2247,7 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uTexture'), p.texture / 100)
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uClarity'), p.clarity / 100)
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uDehaze'), p.dehaze / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uHdrEnhance'), p.hdrEnhance / 100)
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uVibrance'), p.vibrance / 100)
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uContrast'), p.contrast / 100)
       gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uExposure'), (p.exposure / 50) * 0.75)
@@ -2215,6 +2503,8 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       bindTex(0, curTex, gl.getUniformLocation(programs.final, 'uEnhancedTex'))
       bindTex(1, srcTex, gl.getUniformLocation(programs.final, 'uOriginalTex'))
       gl.uniform1i(gl.getUniformLocation(programs.final, 'uDither'), p.dither ? 1 : 0)
+      gl.uniform1f(gl.getUniformLocation(programs.final, 'uGrain'), p.grain / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.final, 'uGrainSeed'), frameSeed)
       gl.uniform1i(gl.getUniformLocation(programs.final, 'uAbCompare'), state.abCompare ? 1 : 0)
       gl.uniform1f(gl.getUniformLocation(programs.final, 'uAbPos'), state.abPosition)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -2281,6 +2571,8 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uInterpKind'), interpKind)
     gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uAlpha'), alpha)
     gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uDither'), p.dither ? 1 : 0)
+    gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uGrain'), p.grain / 100)
+    gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uGrainSeed'), (nowMs * 0.06) % 4096)
     gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uAbCompare'), state.abCompare ? 1 : 0)
     gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uAbPos'), state.abPosition)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -2598,11 +2890,20 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
           for (const c of anime4kCompiled) gl.deleteProgram(c.prog)
           anime4kCompiled = null
         }
+        if (artcnn16Compiled) {
+          for (const c of artcnn16Compiled) gl.deleteProgram(c.prog)
+          artcnn16Compiled = null
+        }
+        if (artcnn32Compiled) {
+          for (const c of artcnn32Compiled) gl.deleteProgram(c.prog)
+          artcnn32Compiled = null
+        }
         for (const f of cnnFbos.values()) destroyFbo(gl, f)
         cnnFbos.clear()
         destroyFbo(gl, fboSrcPing)
         destroyFbo(gl, fboTempCurr)
         destroyFbo(gl, fboTempPrev)
+        destroyFbo(gl, fboDeband)
         destroyFbo(gl, fboLuma)
         destroyFbo(gl, fboHiLuma)
         destroyFbo(gl, fboOutA)

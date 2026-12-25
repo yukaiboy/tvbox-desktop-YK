@@ -658,7 +658,32 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', releaseFastForward)
 
+    // 防螢幕休眠鎖：播放中阻止 Windows 自動關螢幕／休眠，暫停或結束立即釋放
+    art.on('video:play', () => void window.api?.window.setPreventSleep(true))
+    art.on('video:playing', () => void window.api?.window.setPreventSleep(true))
+    art.on('video:pause', () => void window.api?.window.setPreventSleep(false))
+    art.on('video:ended', () => void window.api?.window.setPreventSleep(false))
+
+    // PotPlayer 手感：在播放器畫面上直接滾動滑鼠滾輪微調音量（±5%），游標在浮動面板內時不干擾面板捲動
+    const onPlayerWheel = (e: WheelEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (
+        target?.closest('.tvbox-up-panel, .tvbox-fps-panel, .tvbox-sub-panel, .art-settings, .art-contextmenus')
+      ) {
+        return
+      }
+      e.preventDefault()
+      const delta = e.deltaY < 0 ? 0.05 : -0.05
+      const nextVol = Math.min(1, Math.max(0, Math.round((art.volume + delta) * 100) / 100))
+      if (art.muted && nextVol > 0) art.muted = false
+      art.volume = nextVol
+      art.notice.show = `音量：${Math.round(nextVol * 100)}%`
+    }
+    art.template.$player.addEventListener('wheel', onPlayerWheel, { passive: false })
+
     art.on('destroy', () => {
+      void window.api?.window.setPreventSleep(false)
+      art.template.$player.removeEventListener('wheel', onPlayerWheel)
       releaseFastForward()
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)

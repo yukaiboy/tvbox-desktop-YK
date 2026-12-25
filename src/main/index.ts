@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IPC } from '@shared/ipc'
@@ -134,6 +134,20 @@ app.commandLine.appendSwitch('force_high_performance_gpu')
 app.commandLine.appendSwitch('use-angle', 'd3d11')
 
 let mainWindow: BrowserWindow | null = null
+let sleepBlockerId: number | null = null
+
+function setPreventDisplaySleep(enabled: boolean): void {
+  if (enabled) {
+    if (sleepBlockerId === null || !powerSaveBlocker.isStarted(sleepBlockerId)) {
+      sleepBlockerId = powerSaveBlocker.start('prevent-display-sleep')
+    }
+  } else if (sleepBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(sleepBlockerId)) {
+      powerSaveBlocker.stop(sleepBlockerId)
+    }
+    sleepBlockerId = null
+  }
+}
 
 async function createWindow(): Promise<void> {
   const settings = await getSettings()
@@ -238,6 +252,30 @@ function registerIpc(): void {
   ipcMain.handle(IPC.windowMinimize, () => {
     mainWindow?.minimize()
   })
+  ipcMain.handle(IPC.windowSetPreventSleep, (_e, enabled: boolean) => {
+    setPreventDisplaySleep(Boolean(enabled))
+  })
+
+  const LOCAL_VIDEO_RE = /\.(mp4|mkv|webm|mov|m4v|flv|ts|m3u8)$/i
+  ipcMain.handle(
+    IPC.listLocalSiblings,
+    (_e, filePath: string): Array<{ name: string; path: string; url: string }> => {
+      try {
+        if (!filePath) return []
+        const dir = dirname(filePath)
+        const entries = readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isFile() && LOCAL_VIDEO_RE.test(d.name))
+          .map((d) => d.name)
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        return entries.map((name) => {
+          const full = join(dir, name)
+          return { name, path: full, url: pathToFileURL(full).toString() }
+        })
+      } catch {
+        return []
+      }
+    }
+  )
 
   ipcMain.handle(
     IPC.pickLocalVideo,
@@ -477,6 +515,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  setPreventDisplaySleep(false)
   cancelActiveSniff()
   void shutdownFpsWorker()
   void shutdownOcrEngine()

@@ -1,7 +1,7 @@
 {
   "name": "tvbox-desktop",
-  "version": "1.0.0",
-  "description": "TVBox Desktop - 純白極簡的 Windows 影視聚合用戶端",
+  "version": "1.1.0",
+  "description": "TVBox Desktop - Y.K優化版（Windows 影視聚合與 AI 畫質／補幀／字幕用戶端）",
   "main": "./out/main/index.js",
   "license": "MIT",
   "private": true,

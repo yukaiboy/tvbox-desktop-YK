@@ -247,6 +247,8 @@ uniform vec2 uFlowMaxDisp;
 uniform int uInterpKind;
 uniform float uAlpha;
 uniform int uDither;
+uniform float uGrain;
+uniform float uGrainSeed;
 uniform int uAbCompare;
 uniform float uAbPos;
 
@@ -261,6 +263,15 @@ vec3 tpdfDither(vec3 c, vec2 fragCoord) {
   float n2 = hash12(fragCoord + vec2(17.13, 31.71));
   float tri = (n1 - n2) / 255.0;
   return clamp(c + tri, 0.0, 1.0);
+}
+
+vec3 applyFilmGrain(vec3 c, vec2 fragCoord, float strength, float seed) {
+  float n1 = hash12(fragCoord + vec2(seed * 13.7, seed * 29.3));
+  float n2 = hash12(fragCoord + vec2(seed * 41.1 + 19.3, seed * 7.9 + 53.7));
+  float g = (n1 + n2 - 1.0);
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float midWeight = clamp(4.0 * y * (1.0 - y) * 0.85 + 0.15, 0.0, 1.0);
+  return clamp(c + vec3(g * strength * 0.11 * midWeight), 0.0, 1.0);
 }
 
 vec3 sampleFlowWarp(vec2 uv, float alpha) {
@@ -323,6 +334,9 @@ void main() {
       col = sampleAiMidHybrid(uv, a);
     } else {
       col = texture(uCurrTex, uv).rgb;
+    }
+    if (uGrain > 0.001) {
+      col = applyFilmGrain(col, gl_FragCoord.xy, uGrain, uGrainSeed);
     }
     if (uDither == 1) {
       col = tpdfDither(col, gl_FragCoord.xy);

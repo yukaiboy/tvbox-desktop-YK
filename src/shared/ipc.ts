@@ -7,7 +7,9 @@ export const IPC = {
   windowSetAlwaysOnTop: 'window:set-always-on-top',
   windowGetAlwaysOnTop: 'window:get-always-on-top',
   windowMinimize: 'window:minimize',
+  windowSetPreventSleep: 'window:set-prevent-sleep',
   pickLocalVideo: 'local:pick-video',
+  listLocalSiblings: 'local:list-siblings',
   backupExport: 'backup:export',
   backupImport: 'backup:import',
 

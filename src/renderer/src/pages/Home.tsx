@@ -42,7 +42,7 @@ export function Home(): JSX.Element {
     <div className="page">
       <div className="hero">
         <h1 className="hero-title">
-          TVBox Desktop - Y.K優化版 <span className="tag tag-accent" style={{ verticalAlign: 'middle', marginLeft: 8 }}>v1.0.0</span>
+          TVBox Desktop - Y.K優化版 <span className="tag tag-accent" style={{ verticalAlign: 'middle', marginLeft: 8 }}>v1.1.0</span>
         </h1>
         <p className="hero-sub">
           極簡高效的 Windows 影視聚合用戶端 · 繁體中文（台灣用語）· 支援淺色／深色一鍵切換 · 配置訂閱 · 分類瀏覽 · 影視源優先排序 · 電視直播。
