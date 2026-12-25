@@ -1,18 +1,17 @@
-# TVBox Desktop
+# TVBox Desktop - Y.K優化版
 
-[![Release](https://img.shields.io/github/v/release/hgtuj5688/tvbox-desktop?label=%E4%B8%8B%E8%BD%BD&color=2563EB)](https://github.com/hgtuj5688/tvbox-desktop/releases/latest)
 [![License](https://img.shields.io/github/license/hgtuj5688/tvbox-desktop?color=16A34A)](LICENSE)
 
-純白極簡的 Windows 影視聚合用戶端。吃安卓 TVBox 的配置訂閱格式，用桌面端更好用的互動方式呈現。
+極簡高效的 Windows 影視聚合用戶端（繁體中文・台灣用語）。相容安卓 TVBox 配置訂閱格式，並內建 **WebGL2 CNN 超分、DirectML AI 動態補幀、即時 OCR 繁體字幕重繪、內建瀏覽器串流嗅探與淺色／深色主題一鍵切換**。
 
 ![首頁](shots/home.png)
 
 | | |
 |---|---|
-| **技術堆疊** | Electron 44 + React 19 + TypeScript 7 + Vite 7 + zustand，ArtPlayer + hls.js |
-| **形態** | 便攜——配置與快取都在程式同級的 `data\`，不寫 C 盤使用者目錄 |
-| **驗證** | `npm run selftest` 端到端 **177 項斷言**全綠；`npm run typecheck` / `npm run build` 乾淨 |
-| **進度** | M1 → M4 全部完成，另有若干輪使用者回饋驅動的修補 |
+| **技術堆疊** | Electron 44 + React 19 + TypeScript 7 + Vite 7 + zustand，ArtPlayer + hls.js + onnxruntime-node (DirectML) |
+| **旗艦增強** | WebGL2 CNN 超分（FSRCNNX / Anime4K / SMAA / RTX VSR）、RIFE AI 動態補幀、PaddleOCR v4 即時硬字幕轉繁與外掛字幕、背景瀏覽器串流嗅探 |
+| **追劇體驗** | 自動續播、播完 3 秒自動連播（保持全螢幕）、按劇記憶片頭／片尾跳過、一鍵高清截圖、300% 音量增益、畫面去黑邊縮放、睡眠定時器、深色主題、視窗置頂與一鍵 JSON 備份還原 |
+| **形態** | 便攜——配置、模型與截圖都在程式同級的 `data\`，不寫 C 盤使用者目錄 |
 
 - 設計文件（功能範圍 / JSON 格式規範 / 里程碑）：見 [`功能框架.txt`](功能框架.txt)
 - 版本變更與每一輪使用者回饋的修補記錄：見 [`CHANGELOG.md`](CHANGELOG.md)

@@ -309,6 +309,7 @@ export function TopBar(): JSX.Element {
                 ['H', '立即隱藏播放控制列與游標'],
                 ['S', '一鍵高清截圖（擷取畫質增強後畫面）'],
                 ['Alt + S', '開啟本機截圖資料夾'],
+                ['F9', '老闆鍵（瞬間暫停、靜音並最小化視窗）'],
                 ['F / Esc', '進入／退出全螢幕']
               ].map(([k, desc]) => (
                 <div className="kv" key={k} style={{ padding: '7px 4px' }}>

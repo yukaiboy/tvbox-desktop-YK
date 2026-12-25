@@ -11,6 +11,7 @@ export function Home(): JSX.Element {
   const sources = useApp((s) => s.sources)
   const sites = useApp((s) => s.sites)
   const history = useApp((s) => s.history)
+  const removeHistory = useApp((s) => s.removeHistory)
   const home = useApp((s) => s.home)
   const homeLoading = useApp((s) => s.homeLoading)
   const homeLoaded = useApp((s) => s.homeLoaded)
@@ -110,28 +111,61 @@ export function Home(): JSX.Element {
               const pct = watchPercent(item)
               const to = `/play/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}/${item.lineIndex}/${item.epIndex}`
               return (
-                <Link className="continue-card" key={group.key} to={to}>
-                  <div className="continue-poster">
-                    <Poster src={item.pic ?? group.pic} name={group.name} />
-                    <span className="continue-play">
-                      <Icon name="play" size={16} />
-                    </span>
-                  </div>
-                  <div className="continue-body">
-                    <div className="continue-title truncate" title={group.name}>
-                      {group.name}
+                <div className="continue-card" key={group.key} style={{ position: 'relative' }}>
+                  <Link
+                    to={to}
+                    style={{ display: 'flex', flex: 1, minWidth: 0, gap: 'inherit', color: 'inherit', textDecoration: 'none' }}
+                  >
+                    <div className="continue-poster">
+                      <Poster src={item.pic ?? group.pic} name={group.name} />
+                      <span className="continue-play">
+                        <Icon name="play" size={16} />
+                      </span>
                     </div>
-                    <div className="continue-sub truncate">
-                      {item.epName || `第 ${item.epIndex + 1} 集`} · {relativeTime(item.updatedAt)}
-                      {group.items.length > 1 ? ` · ${group.items.length} 個源` : ''}
-                    </div>
-                    {pct !== null ? (
-                      <div className="continue-bar" title={`已看 ${pct}%`}>
-                        <span style={{ width: `${pct}%` }} />
+                    <div className="continue-body">
+                      <div className="continue-title truncate" title={group.name}>
+                        {group.name}
                       </div>
-                    ) : null}
-                  </div>
-                </Link>
+                      <div className="continue-sub truncate">
+                        {item.epName || `第 ${item.epIndex + 1} 集`} · {relativeTime(item.updatedAt)}
+                        {group.items.length > 1 ? ` · ${group.items.length} 個源` : ''}
+                      </div>
+                      {pct !== null ? (
+                        <div className="continue-bar" title={`已看 ${pct}%`}>
+                          <span style={{ width: `${pct}%` }} />
+                        </div>
+                      ) : null}
+                    </div>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`移除 ${group.name}`}
+                    title="從繼續觀看移除"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void removeHistory(group.key)
+                    }}
+                    style={{
+                      position: 'absolute',
+                      top: 6,
+                      right: 6,
+                      width: 20,
+                      height: 20,
+                      borderRadius: 999,
+                      border: 'none',
+                      background: 'var(--bg-3)',
+                      color: 'var(--text-3)',
+                      fontSize: 13,
+                      lineHeight: 1,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
               )
             })}
           </div>

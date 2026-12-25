@@ -14,6 +14,7 @@ import { Live } from '@/pages/Live'
 import { Library } from '@/pages/Library'
 import { Sites } from '@/pages/Sites'
 import { Settings } from '@/pages/Settings'
+import { LocalPlayer } from '@/pages/LocalPlayer'
 import '@/styles/pages.css'
 
 export default function App(): JSX.Element {
@@ -49,6 +50,7 @@ export default function App(): JSX.Element {
               <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
               <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
               <Route path="/live" element={<Live />} />
+              <Route path="/local" element={<LocalPlayer />} />
               <Route path="/library" element={<Library />} />
               <Route path="/sites" element={<Sites />} />
               <Route path="/settings" element={<Settings />} />

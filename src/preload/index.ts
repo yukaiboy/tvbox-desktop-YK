@@ -46,7 +46,12 @@ const api = {
   window: {
     getAlwaysOnTop: (): Promise<boolean> => ipcRenderer.invoke(IPC.windowGetAlwaysOnTop),
     setAlwaysOnTop: (enabled: boolean): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.windowSetAlwaysOnTop, enabled)
+      ipcRenderer.invoke(IPC.windowSetAlwaysOnTop, enabled),
+    minimize: (): Promise<void> => ipcRenderer.invoke(IPC.windowMinimize)
+  },
+  local: {
+    pickVideo: (): Promise<{ name: string; path: string; url: string } | null> =>
+      ipcRenderer.invoke(IPC.pickLocalVideo)
   },
   backup: {
     export: (): Promise<{ ok: boolean; path?: string }> => ipcRenderer.invoke(IPC.backupExport),

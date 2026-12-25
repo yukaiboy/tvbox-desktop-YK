@@ -6,6 +6,8 @@ export const IPC = {
   openScreenshotsDir: 'app:open-screenshots-dir',
   windowSetAlwaysOnTop: 'window:set-always-on-top',
   windowGetAlwaysOnTop: 'window:get-always-on-top',
+  windowMinimize: 'window:minimize',
+  pickLocalVideo: 'local:pick-video',
   backupExport: 'backup:export',
   backupImport: 'backup:import',
 

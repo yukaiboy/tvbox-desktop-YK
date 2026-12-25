@@ -116,12 +116,13 @@ interface PlayerPrefs {
   volume: number
   muted: boolean
   playbackRate: number
+  volumeBoost: number
 }
 
 function loadPlayerPrefs(): PlayerPrefs {
   try {
     const raw = localStorage.getItem(PLAYER_PREFS_KEY)
-    if (!raw) return { volume: 0.8, muted: false, playbackRate: 1 }
+    if (!raw) return { volume: 0.8, muted: false, playbackRate: 1, volumeBoost: 1 }
     const p = JSON.parse(raw) as Partial<PlayerPrefs>
     const volume =
       typeof p.volume === 'number' && Number.isFinite(p.volume)
@@ -131,9 +132,11 @@ function loadPlayerPrefs(): PlayerPrefs {
       typeof p.playbackRate === 'number' && p.playbackRate >= 0.5 && p.playbackRate <= 2
         ? p.playbackRate
         : 1
-    return { volume, muted: Boolean(p.muted), playbackRate }
+    const volumeBoost =
+      p.volumeBoost === 1.5 || p.volumeBoost === 2 || p.volumeBoost === 3 ? p.volumeBoost : 1
+    return { volume, muted: Boolean(p.muted), playbackRate, volumeBoost }
   } catch {
-    return { volume: 0.8, muted: false, playbackRate: 1 }
+    return { volume: 0.8, muted: false, playbackRate: 1, volumeBoost: 1 }
   }
 }
 
@@ -181,6 +184,101 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   let suppressAutoShowUntil = 0
   let hidingManually = false
   let holdingFast = false
+
+  // 音量增益（Web Audio API GainNode + DynamicsCompressorNode 防爆音）
+  let audioCtx: AudioContext | null = null
+  let gainNode: GainNode | null = null
+  const applyVolumeBoost = (boost: number): void => {
+    savePlayerPrefs({ volumeBoost: boost })
+    if (boost <= 1) {
+      if (gainNode) gainNode.gain.value = 1
+      return
+    }
+    try {
+      if (!audioCtx) {
+        audioCtx = new AudioContext()
+        const src = audioCtx.createMediaElementSource(art.video)
+        const comp = audioCtx.createDynamicsCompressor()
+        comp.threshold.value = -8
+        comp.knee.value = 12
+        comp.ratio.value = 6
+        gainNode = audioCtx.createGain()
+        src.connect(gainNode)
+        gainNode.connect(comp)
+        comp.connect(audioCtx.destination)
+      }
+      if (audioCtx.state === 'suspended') void audioCtx.resume()
+      if (gainNode) gainNode.gain.value = boost
+    } catch {
+      art.notice.show = '此影片源不支援音量增益放大'
+    }
+  }
+
+  // 畫面縮放／去黑邊（同步套用於 <video> 與 WebGL2 畫布，不影響字幕與控制列）
+  const applyZoom = (scale: number): void => {
+    const videoEl = art.video
+    const host = videoEl.parentElement
+    if (host) host.style.overflow = 'hidden'
+    const tf = scale > 1 ? `scale(${scale})` : ''
+    videoEl.style.transform = tf
+    videoEl.style.transformOrigin = 'center center'
+    const glCanvas = host?.querySelector('canvas')
+    if (glCanvas) {
+      glCanvas.style.transform = tf
+      glCanvas.style.transformOrigin = 'center center'
+    }
+  }
+
+  // 睡眠定時器（播完本集暫停 或 N 分鐘後平滑淡出音量暫停）
+  let sleepTimeout: number | null = null
+  let sleepFadeInterval: number | null = null
+  const clearSleepTimer = (): void => {
+    if (sleepTimeout !== null) {
+      window.clearTimeout(sleepTimeout)
+      sleepTimeout = null
+    }
+    if (sleepFadeInterval !== null) {
+      window.clearInterval(sleepFadeInterval)
+      sleepFadeInterval = null
+    }
+    if (art?.template?.$player) {
+      art.template.$player.dataset.sleepAfterEp = ''
+    }
+  }
+  const setSleepMode = (mins: number): void => {
+    clearSleepTimer()
+    if (mins === 0) {
+      art.notice.show = '已關閉睡眠定時器'
+      return
+    }
+    if (mins < 0) {
+      art.template.$player.dataset.sleepAfterEp = '1'
+      art.notice.show = '睡眠定時：播完本集後自動暫停'
+      return
+    }
+    art.notice.show = `睡眠定時：${mins} 分鐘後將平滑淡出並暫停播放`
+    const totalMs = mins * 60_000
+    const fadeMs = Math.min(5000, totalMs)
+    sleepTimeout = window.setTimeout(() => {
+      sleepTimeout = null
+      const origVol = art.volume
+      const steps = 20
+      let step = 0
+      sleepFadeInterval = window.setInterval(() => {
+        step++
+        art.volume = Math.max(0, origVol * (1 - step / steps))
+        if (step >= steps) {
+          if (sleepFadeInterval !== null) {
+            window.clearInterval(sleepFadeInterval)
+            sleepFadeInterval = null
+          }
+          art.pause()
+          art.volume = origVol
+          art.notice.show = '睡眠定時時間到，已自動暫停播放'
+        }
+      }, fadeMs / steps)
+    }, Math.max(0, totalMs - fadeMs))
+  }
 
   const takeScreenshotNow = async (): Promise<void> => {
     try {
@@ -249,6 +347,56 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     // 主程序已於 onHeadersReceived 自動補上 Access-Control-Allow-Origin: *，
     // 這裡固定帶 crossOrigin: 'anonymous'，WebGL2 的 texImage2D 才能讀取像素而不觸發 SecurityError。
     moreVideoAttr: { crossOrigin: 'anonymous' },
+    settings: [
+      {
+        html: '音量增益',
+        tooltip: `${Math.round(playerPrefs.volumeBoost * 100)}%`,
+        selector: [
+          { html: '100% (原聲)', value: 1, default: playerPrefs.volumeBoost === 1 },
+          { html: '150%', value: 1.5, default: playerPrefs.volumeBoost === 1.5 },
+          { html: '200%', value: 2, default: playerPrefs.volumeBoost === 2 },
+          { html: '300% (最大)', value: 3, default: playerPrefs.volumeBoost === 3 }
+        ],
+        onSelect(item) {
+          const v = Number((item as unknown as { value?: number }).value ?? 1)
+          applyVolumeBoost(v)
+          art.notice.show = `音量增益：${Math.round(v * 100)}%`
+          return `${Math.round(v * 100)}%`
+        }
+      },
+      {
+        html: '畫面縮放',
+        tooltip: '100%',
+        selector: [
+          { html: '100% (原比例)', value: 1, default: true },
+          { html: '115% (微裁黑邊)', value: 1.15 },
+          { html: '125% (寬銀幕去黑邊)', value: 1.25 },
+          { html: '135% (滿版裁切)', value: 1.35 }
+        ],
+        onSelect(item) {
+          const v = Number((item as unknown as { value?: number }).value ?? 1)
+          applyZoom(v)
+          art.notice.show = v > 1 ? `畫面縮放：${Math.round(v * 100)}%` : '已恢復原始畫面比例'
+          return `${Math.round(v * 100)}%`
+        }
+      },
+      {
+        html: '睡眠定時',
+        tooltip: '關閉',
+        selector: [
+          { html: '關閉', value: 0, default: true },
+          { html: '播完本集暫停', value: -1 },
+          { html: '15 分鐘', value: 15 },
+          { html: '30 分鐘', value: 30 },
+          { html: '60 分鐘', value: 60 }
+        ],
+        onSelect(item) {
+          const v = Number((item as unknown as { value?: number }).value ?? 0)
+          setSleepMode(v)
+          return item.html
+        }
+      }
+    ],
     controls: [
       {
         name: 'hd-screenshot',
@@ -422,9 +570,12 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     })
     art.template.$player.appendChild(speedBadge)
 
-    // 恢復並持久化音量、靜音與倍速偏好（長按 3× 臨時快進不寫入記憶）
+    // 恢復並持久化音量、靜音、倍速與音量增益偏好（長按 3× 臨時快進不寫入記憶）
     if (!opts.live && playerPrefs.playbackRate !== 1) {
       art.playbackRate = playerPrefs.playbackRate
+    }
+    if (playerPrefs.volumeBoost > 1) {
+      applyVolumeBoost(playerPrefs.volumeBoost)
     }
     art.on('video:volumechange', () => {
       savePlayerPrefs({ volume: art.volume, muted: art.muted })
@@ -455,6 +606,13 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
       if (e.key === 's' || e.key === 'S') {
         e.preventDefault()
         void takeScreenshotNow()
+        return
+      }
+      if (e.key === 'F9') {
+        e.preventDefault()
+        art.pause()
+        art.muted = true
+        void window.api.window.minimize()
         return
       }
       if (e.key === 'h' || e.key === 'H') {
@@ -541,6 +699,12 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   })
 
   art.on('destroy', () => {
+    clearSleepTimer()
+    if (audioCtx) {
+      void audioCtx.close().catch(() => undefined)
+      audioCtx = null
+      gainNode = null
+    }
     upscalePanel?.destroy()
     upscalePanel = null
     fpsPanel?.destroy()

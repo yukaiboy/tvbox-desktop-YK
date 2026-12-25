@@ -185,6 +185,7 @@ export function Player(): JSX.Element {
     let art: Artplayer | null = null
     let lastSaved = 0
     let resumeApplied = false
+    let nextPreResolved = false
     const raw = episode.url
 
     // 觀看記錄：進播放頁就先記一條（position 0），之後由 timeupdate 定時重新整理進度。
@@ -244,9 +245,18 @@ export function Player(): JSX.Element {
       save(true)
       art.on('video:timeupdate', () => {
         save()
-        if (!art || autoNextTriggeredRef.current) return
-        const outro = skipMarkersRef.current.outroRemainSec ?? 0
+        if (!art) return
         const dur = Number.isFinite(art.duration) ? art.duration : 0
+        // 下一集背景預解析：剩餘 25 秒內悄悄預先嗅探／解析下一集網址，換集幾乎秒開
+        if (!nextPreResolved && dur > 45 && art.currentTime > 15 && dur - art.currentTime <= 25) {
+          const nextEp = line?.episodes[epIndex + 1]
+          if (nextEp && !isDirectMedia(nextEp.url)) {
+            nextPreResolved = true
+            void window.api.parse.resolve(nextEp.url).catch(() => undefined)
+          }
+        }
+        if (autoNextTriggeredRef.current) return
+        const outro = skipMarkersRef.current.outroRemainSec ?? 0
         if (outro > 0 && dur > 60 && art.currentTime > 30 && dur - art.currentTime <= outro) {
           const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
           if (hasNextEp) {
@@ -258,6 +268,11 @@ export function Player(): JSX.Element {
       art.on('video:pause', () => save(true))
       art.on('video:ended', () => {
         save(true)
+        if (art?.template.$player.dataset.sleepAfterEp === '1') {
+          art.template.$player.dataset.sleepAfterEp = ''
+          art.notice.show = '睡眠定時：本集已播畢，已停止自動連播'
+          return
+        }
         const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
         if (hasNextEp && !autoNextTriggeredRef.current) {
           autoNextTriggeredRef.current = true
@@ -416,6 +431,31 @@ export function Player(): JSX.Element {
     const t = window.setTimeout(() => setAutoNextSec((s) => (s === null ? null : s - 1)), 1000)
     return () => window.clearTimeout(t)
   }, [autoNextSec, epIndex, totalEps, goToEpisode])
+
+  // Windows 實體媒體鍵整合（Media Session API：劇名、集數、海報與上一集／下一集控制）
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !detail || !episode) return
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: detail.vod_name,
+      artist: `${episode.name}${site?.name ? ` · ${site.name}` : ''}`,
+      album: line?.name || 'TVBox Y.K',
+      artwork: detail.vod_pic ? [{ src: detail.vod_pic }] : []
+    })
+    navigator.mediaSession.setActionHandler('play', () => void artRef.current?.play())
+    navigator.mediaSession.setActionHandler('pause', () => artRef.current?.pause())
+    navigator.mediaSession.setActionHandler(
+      'previoustrack',
+      epIndex > 0 ? () => goToEpisode(epIndex - 1, true) : null
+    )
+    navigator.mediaSession.setActionHandler(
+      'nexttrack',
+      epIndex < totalEps - 1 ? () => goToEpisode(epIndex + 1, true) : null
+    )
+    return () => {
+      navigator.mediaSession.setActionHandler('previoustrack', null)
+      navigator.mediaSession.setActionHandler('nexttrack', null)
+    }
+  }, [detail, episode, site?.name, line?.name, epIndex, totalEps, goToEpisode])
 
   // 鍵盤快捷鍵：N 下一集 / P 上一集
   useEffect(() => {

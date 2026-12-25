@@ -21,6 +21,7 @@ export function Sidebar(): JSX.Element {
     { to: '/', label: '首頁', icon: 'home' },
     { to: '/search', label: '分類瀏覽', icon: 'grid' },
     { to: '/live', label: '電視直播', icon: 'live' },
+    { to: '/local', label: '本機播放', icon: 'file' },
     { to: '/library', label: '收藏與歷史', icon: 'star' },
     { to: '/sites', label: '影視源', icon: 'layers', count: enabledSites },
     { to: '/settings', label: '設定', icon: 'settings', count: sources.length || undefined }
@@ -30,7 +31,7 @@ export function Sidebar(): JSX.Element {
     <aside className={`sidebar${collapsed ? ' collapsed' : ''}`}>
       <div className="sidebar-brand">
         <div className="sidebar-logo">T</div>
-        <div className="sidebar-name">TVBox Desktop</div>
+        <div className="sidebar-name">TVBox Y.K</div>
       </div>
 
       <nav className="sidebar-nav">

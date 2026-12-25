@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { IPC } from '@shared/ipc'
 import type {
   AiFrame,
@@ -234,6 +235,33 @@ function registerIpc(): void {
     mainWindow.setAlwaysOnTop(Boolean(enabled))
     return mainWindow.isAlwaysOnTop()
   })
+  ipcMain.handle(IPC.windowMinimize, () => {
+    mainWindow?.minimize()
+  })
+
+  ipcMain.handle(
+    IPC.pickLocalVideo,
+    async (): Promise<{ name: string; path: string; url: string } | null> => {
+      if (!mainWindow) return null
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: '選擇本機影片檔',
+        filters: [
+          {
+            name: '影片檔案',
+            extensions: ['mp4', 'mkv', 'webm', 'mov', 'm4v', 'flv', 'ts', 'm3u8']
+          }
+        ],
+        properties: ['openFile']
+      })
+      if (res.canceled || !res.filePaths[0]) return null
+      const filePath = res.filePaths[0]
+      return {
+        name: basename(filePath),
+        path: filePath,
+        url: pathToFileURL(filePath).toString()
+      }
+    }
+  )
 
   ipcMain.handle(IPC.backupExport, () => exportBackup(mainWindow))
   ipcMain.handle(IPC.backupImport, () => importBackup(mainWindow))
