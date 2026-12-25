@@ -1,0 +1,2585 @@
+/**
+ * 內建播放器旗艦級 WebGL2 多 Pass 畫質增強引擎。
+ *
+ * 完整管線：
+ *   0. RTX VSR 硬體直通模式（scaler === 'rtx_vsr'）：
+ *        隱藏 WebGL 畫布，讓 <video> 直接走 Chromium + NVIDIA 控制面板硬體超分通道。
+ *   1. Bilateral Mean 雙邊降噪（VideoDenoise.hlsl）+ 上一幀 FBO 時域防閃爍（3×3 鄰域防鬼影鉗位）
+ *   2. 真正預訓練 AI CNN 超解析度（RGBA16F 特徵張量）：
+ *        - FSRCNNX x2 (8-0-4-1)：14-Pass 真人影視 2× 超分神經網路
+ *        - Anime4K Restore CNN (M)：8-Pass 動畫重建與去模糊神經網路
+ *        + 可調 RCAS 自適應銳化
+ *   3. Lightroom 風格細節增強（Texture / Clarity / Dehaze）+ Color Grade + Oklab 色彩高光保護（NrCorrection.hlsli）
+ *   4. 完整 3-Pass SMAA 抗鋸齒（MIT 預計算 AreaTex + SearchTex，取代 FXAA，不糊文字與細節）
+ *   5. TPDF 輸出抖動（HdrColor.hlsli，消除 8-bit 漸層色帶）+ A/B 拖曳分屏對比
+ */
+
+import { ANIME4K_CNN_PASSES, FSRCNNX_PASSES, type CnnPassDef } from '@/utils/cnnModels'
+import {
+  DEFAULT_FPS_INTERP,
+  FRAG_COPY_RESIZE,
+  FRAG_FLOW_SMOOTH,
+  FRAG_INTERP_FINAL,
+  FRAG_WEBGL_FLOW,
+  FpsDynamicController,
+  getAiInferSize,
+  getFpsModeLabel,
+  getFpsModeShortLabel,
+  isAiInterpMode,
+  type FpsInterpParams,
+  type FpsRuntimeStats
+} from '@/utils/fpsInterpolator'
+import {
+  SMAA_AREA_H,
+  SMAA_AREA_W,
+  SMAA_SEARCH_H,
+  SMAA_SEARCH_W,
+  getSmaaAreaBytes,
+  getSmaaSearchBytes
+} from '@/utils/smaaLut'
+import type { FpsInterpMode, FpsTargetMode } from '@shared/types'
+
+export type { FpsInterpParams, FpsRuntimeStats }
+export { DEFAULT_FPS_INTERP, getFpsModeLabel, getFpsModeShortLabel, isAiInterpMode }
+
+export type UpscalePresetId = 'off' | 'clarity' | 'cinema' | 'restore' | 'anime' | 'rtx' | 'custom'
+export type ScalerAlgorithm = 'none' | 'fsrcnnx' | 'anime4k_cnn' | 'rtx_vsr'
+
+export interface UpscaleParams {
+  /** 雙邊均值降噪強度（0..100） */
+  denoise: number
+  /** 時域防閃爍／去噪（上一幀 FBO EMA + 3×3 鄰域鉗位防鬼影） */
+  temporalDenoise: boolean
+  /** 超解析度演算法 */
+  scaler: ScalerAlgorithm
+  /** RCAS 銳化強度（0..100） */
+  sharpness: number
+  /** 細微紋理 Texture（0..100） */
+  texture: number
+  /** 中間調局部對比 Clarity（0..100） */
+  clarity: number
+  /** 暗通道去朦朧 Dehaze（0..100） */
+  dehaze: number
+  /** 自然飽和度 Vibrance（-50..50） */
+  vibrance: number
+  /** 對比度 Contrast（-50..50） */
+  contrast: number
+  /** 曝光補償 Exposure（-50..50，對應 ±0.75 EV） */
+  exposure: number
+  /** Oklab 感知色彩與高光保護 */
+  oklabProtect: boolean
+  /** 完整 3-Pass SMAA 抗鋸齒 */
+  smaa: boolean
+  /** TPDF 輸出抖動（抑色帶） */
+  dither: boolean
+}
+
+export interface UpscalePreset {
+  id: Exclude<UpscalePresetId, 'custom'>
+  label: string
+  shortLabel: string
+  description: string
+  params: UpscaleParams
+}
+
+export interface UpscaleState {
+  presetId: UpscalePresetId
+  params: UpscaleParams
+  interp: FpsInterpParams
+  abCompare: boolean
+  abPosition: number
+}
+
+export const OFF_PARAMS: UpscaleParams = {
+  denoise: 0,
+  temporalDenoise: false,
+  scaler: 'none',
+  sharpness: 0,
+  texture: 0,
+  clarity: 0,
+  dehaze: 0,
+  vibrance: 0,
+  contrast: 0,
+  exposure: 0,
+  oklabProtect: true,
+  smaa: false,
+  dither: false
+}
+
+export const UPSCALE_PRESETS: UpscalePreset[] = [
+  {
+    id: 'off',
+    label: '關閉',
+    shortLabel: '畫質',
+    description: '原生畫面輸出（零額外 GPU 開銷）',
+    params: { ...OFF_PARAMS }
+  },
+  {
+    id: 'clarity',
+    label: '清晰影視（CNN）',
+    shortLabel: 'CNN 清晰',
+    description: 'FSRCNNX x2 真人神經網路超分 + SMAA 抗鋸齒 + 細節通透',
+    params: {
+      denoise: 16,
+      temporalDenoise: true,
+      scaler: 'fsrcnnx',
+      sharpness: 38,
+      texture: 26,
+      clarity: 24,
+      dehaze: 16,
+      vibrance: 10,
+      contrast: 8,
+      exposure: 0,
+      oklabProtect: true,
+      smaa: true,
+      dither: true
+    }
+  },
+  {
+    id: 'cinema',
+    label: '電影質感（CNN）',
+    shortLabel: 'CNN 電影',
+    description: 'FSRCNNX x2 + 去朦朧與局部對比 + Oklab 高光保護',
+    params: {
+      denoise: 12,
+      temporalDenoise: true,
+      scaler: 'fsrcnnx',
+      sharpness: 28,
+      texture: 22,
+      clarity: 34,
+      dehaze: 28,
+      vibrance: 14,
+      contrast: 16,
+      exposure: 4,
+      oklabProtect: true,
+      smaa: true,
+      dither: true
+    }
+  },
+  {
+    id: 'restore',
+    label: '強效修復（CNN）',
+    shortLabel: 'CNN 修復',
+    description: '針對低碼率模糊串流的強力空間＋時域降噪與 FSRCNNX 重建',
+    params: {
+      denoise: 52,
+      temporalDenoise: true,
+      scaler: 'fsrcnnx',
+      sharpness: 55,
+      texture: 38,
+      clarity: 36,
+      dehaze: 30,
+      vibrance: 12,
+      contrast: 12,
+      exposure: 4,
+      oklabProtect: true,
+      smaa: true,
+      dither: true
+    }
+  },
+  {
+    id: 'anime',
+    label: '動畫強化（CNN）',
+    shortLabel: 'A4K CNN',
+    description: 'Anime4K Restore CNN (M) 真正神經網路重建線條 + SMAA 抗鋸齒',
+    params: {
+      denoise: 22,
+      temporalDenoise: true,
+      scaler: 'anime4k_cnn',
+      sharpness: 42,
+      texture: 14,
+      clarity: 18,
+      dehaze: 12,
+      vibrance: 16,
+      contrast: 10,
+      exposure: 0,
+      oklabProtect: true,
+      smaa: true,
+      dither: true
+    }
+  },
+  {
+    id: 'rtx',
+    label: 'RTX VSR 硬體直通',
+    shortLabel: 'RTX VSR',
+    description: '與「關閉」底層相同（不啟用內建濾鏡，互斥），交由 NVIDIA 驅動於放大／全螢幕時自動超分',
+    params: {
+      ...OFF_PARAMS,
+      scaler: 'rtx_vsr'
+    }
+  }
+]
+
+const STORAGE_KEY = 'tvbox:upscale-state-v3'
+
+export function getPreset(id: UpscalePresetId): UpscalePreset | undefined {
+  if (id === 'custom') return undefined
+  return UPSCALE_PRESETS.find((p) => p.id === id)
+}
+
+export function getPresetDisplayLabel(id: UpscalePresetId): { label: string; shortLabel: string } {
+  if (id === 'custom') return { label: '自訂畫質', shortLabel: '自訂' }
+  const p = getPreset(id) ?? UPSCALE_PRESETS[0]
+  return { label: p.label, shortLabel: p.shortLabel }
+}
+
+export function loadUpscaleState(): UpscaleState {
+  const fallback: UpscaleState = {
+    presetId: 'off',
+    params: { ...OFF_PARAMS },
+    interp: { ...DEFAULT_FPS_INTERP },
+    abCompare: false,
+    abPosition: 0.5
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Partial<UpscaleState>
+    const validPreset: UpscalePresetId =
+      parsed.presetId === 'off' ||
+      parsed.presetId === 'clarity' ||
+      parsed.presetId === 'cinema' ||
+      parsed.presetId === 'restore' ||
+      parsed.presetId === 'anime' ||
+      parsed.presetId === 'rtx' ||
+      parsed.presetId === 'custom'
+        ? parsed.presetId
+        : 'off'
+    const p = parsed.params
+    const clamp = (v: unknown, lo: number, hi: number, def: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def
+    const scaler: ScalerAlgorithm =
+      p?.scaler === 'fsrcnnx' ||
+      p?.scaler === 'anime4k_cnn' ||
+      p?.scaler === 'rtx_vsr' ||
+      p?.scaler === 'none'
+        ? p.scaler
+        : 'none'
+    const rawInterp = parsed.interp
+    const interpMode: FpsInterpMode =
+      rawInterp?.mode === 'smooth' ||
+      rawInterp?.mode === 'webgl_flow' ||
+      rawInterp?.mode === 'ai_low' ||
+      rawInterp?.mode === 'ai_high' ||
+      rawInterp?.mode === 'off'
+        ? rawInterp.mode
+        : 'off'
+    const interpTarget: FpsTargetMode =
+      rawInterp?.target === '60' ||
+      rawInterp?.target === '120' ||
+      rawInterp?.target === '2x' ||
+      rawInterp?.target === 'auto'
+        ? rawInterp.target
+        : 'auto'
+    return {
+      presetId: validPreset,
+      params: {
+        denoise: clamp(p?.denoise, 0, 100, 0),
+        temporalDenoise: Boolean(p?.temporalDenoise),
+        scaler,
+        sharpness: clamp(p?.sharpness, 0, 100, 0),
+        texture: clamp(p?.texture, 0, 100, 0),
+        clarity: clamp(p?.clarity, 0, 100, 0),
+        dehaze: clamp(p?.dehaze, 0, 100, 0),
+        vibrance: clamp(p?.vibrance, -50, 50, 0),
+        contrast: clamp(p?.contrast, -50, 50, 0),
+        exposure: clamp(p?.exposure, -50, 50, 0),
+        oklabProtect: p?.oklabProtect !== false,
+        smaa: Boolean(p?.smaa),
+        dither: Boolean(p?.dither)
+      },
+      interp: {
+        // 補幀預設關閉，開啟播放頁後需要時再手動啟用（保留目標幀率與保護設定）
+        mode: 'off',
+        target: interpTarget,
+        autoDegrade: rawInterp?.autoDegrade !== false,
+        sceneCutGuard: rawInterp?.sceneCutGuard !== false,
+        rateBypass: rawInterp?.rateBypass !== false
+      },
+      abCompare: Boolean(parsed.abCompare),
+      abPosition: clamp(parsed.abPosition, 0.05, 0.95, 0.5)
+    }
+  } catch {
+    return fallback
+  }
+}
+
+export function saveUpscaleState(state: UpscaleState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    /* 忽略儲存錯誤 */
+  }
+}
+
+export function isRtxPassthrough(p: UpscaleParams): boolean {
+  return p.scaler === 'rtx_vsr'
+}
+
+export function isWebglActive(p: UpscaleParams, interp?: FpsInterpParams): boolean {
+  if (p.scaler === 'rtx_vsr') return false
+  if (interp && interp.mode !== 'off') return true
+  return (
+    p.denoise > 0 ||
+    p.temporalDenoise ||
+    p.scaler !== 'none' ||
+    p.sharpness > 0 ||
+    p.texture > 0 ||
+    p.clarity > 0 ||
+    p.dehaze > 0 ||
+    p.vibrance !== 0 ||
+    p.contrast !== 0 ||
+    p.exposure !== 0 ||
+    p.smaa ||
+    p.dither
+  )
+}
+
+/* ---------- GLSL ES 3.00 著色器 ---------- */
+
+const VERT_FBO = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 aPos;
+in vec2 aUv;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`
+
+const GLSL_COMMON = /* glsl */ `
+const vec3 LUMA_709 = vec3(0.2126, 0.7152, 0.0722);
+float luma709(vec3 c) {
+  return dot(c, LUMA_709);
+}
+vec3 srgbToLinear(vec3 c) {
+  return pow(max(c, 0.0), vec3(2.2));
+}
+vec3 linearToSrgb(vec3 c) {
+  return pow(max(c, 0.0), vec3(1.0 / 2.2));
+}
+`
+
+/**
+ * Pass 1a：Bilateral Mean 雙邊均值降噪（移植自 Veyra-NRVideo/shaders/VideoDenoise.hlsl）
+ */
+const FRAG_DENOISE = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+uniform float uStrength;
+
+${GLSL_COMMON}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec3 center = srgbToLinear(texture(uTex, vUv).rgb);
+  float cLuma = luma709(center);
+  float light = abs(cLuma);
+
+  float lumaScale = 1.0 / (0.006 + 0.030 * light);
+  float chromaScale = 1.0 / (0.015 + 0.044 * light);
+  const float spatial[5] = float[5](0.13533528, 0.60653066, 1.0, 0.60653066, 0.13533528);
+
+  vec3 sum = vec3(0.0);
+  float weights = 0.0;
+  for (int y = -2; y <= 2; ++y) {
+    float wy = spatial[y + 2];
+    for (int x = -2; x <= 2; ++x) {
+      vec3 s = srgbToLinear(texture(uTex, vUv + vec2(float(x), float(y)) * px).rgb);
+      float sLuma = luma709(s);
+      vec3 delta = s - center;
+      float dLuma = sLuma - cLuma;
+      float dy = dLuma * lumaScale;
+      vec3 dc = (delta - dLuma) * chromaScale;
+      float w = wy * spatial[x + 2] * exp2(-0.7213475 * (dy * dy + dot(dc, dc)));
+      sum += w * delta;
+      weights += w;
+    }
+  }
+  vec3 change = sum / max(weights, 1e-5);
+  float cy = luma709(change);
+  float lumaAmt = uStrength * 0.72;
+  float chromaAmt = min(1.0, uStrength * 1.15);
+  vec3 outLin = center + chromaAmt * (change - cy) + lumaAmt * cy;
+  fragColor = vec4(linearToSrgb(clamp(outLin, 0.0, 1.0)), 1.0);
+}
+`
+
+/**
+ * Pass 1b：時域防閃爍／去噪（上一幀 FBO EMA + 3×3 鄰域鉗位防鬼影）
+ */
+const FRAG_TEMPORAL = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uCurrTex;
+uniform sampler2D uPrevTex;
+uniform vec2 uTexSize;
+uniform int uHasPrev;
+
+${GLSL_COMMON}
+
+void main() {
+  vec3 cur = texture(uCurrTex, vUv).rgb;
+  if (uHasPrev == 0) {
+    fragColor = vec4(cur, 1.0);
+    return;
+  }
+
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec3 mn = cur;
+  vec3 mx = cur;
+  for (int y = -1; y <= 1; ++y) {
+    for (int x = -1; x <= 1; ++x) {
+      vec3 n = texture(uCurrTex, vUv + vec2(float(x), float(y)) * px).rgb;
+      mn = min(mn, n);
+      mx = max(mx, n);
+    }
+  }
+
+  vec3 prev = texture(uPrevTex, vUv).rgb;
+  // 3×3 鄰域鉗位：防止快速移動物體或切鏡產生殘影
+  vec3 prevClamped = clamp(prev, mn, mx);
+  float diff = abs(luma709(cur) - luma709(prev));
+  // 靜態／微抖動區域混合度高，劇烈運動或切鏡自動退回當前幀
+  float alpha = mix(0.28, 0.0, smoothstep(0.015, 0.12, diff));
+  vec3 outColor = mix(cur, prevClamped, alpha);
+  fragColor = vec4(outColor, 1.0);
+}
+`
+
+/**
+ * FSRCNNX 輔助 Pass：抽取 BT.709 亮度供 CNN 推論
+ */
+const FRAG_EXTRACT_LUMA = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+${GLSL_COMMON}
+void main() {
+  float y = luma709(texture(uTex, vUv).rgb);
+  fragColor = vec4(y, 0.0, 0.0, 1.0);
+}
+`
+
+/**
+ * FSRCNNX 輔助 Pass：將 2× CNN 輸出亮度與原圖色度精準合併為全彩 RGB
+ */
+const FRAG_MERGE_LUMA = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uColorTex;
+uniform sampler2D uHiLumaTex;
+${GLSL_COMMON}
+void main() {
+  vec3 rgb = texture(uColorTex, vUv).rgb;
+  float origY = luma709(rgb);
+  float hiY = texture(uHiLumaTex, vUv).r;
+  vec3 outRgb = rgb + vec3(hiY - origY);
+  fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
+}
+`
+
+/**
+ * RCAS 強健對比度自適應銳化
+ */
+const FRAG_RCAS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+uniform float uSharpness;
+
+${GLSL_COMMON}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec3 b = texture(uTex, vUv + vec2(0.0, -px.y)).rgb;
+  vec3 d = texture(uTex, vUv + vec2(-px.x, 0.0)).rgb;
+  vec3 e = texture(uTex, vUv).rgb;
+  vec3 f = texture(uTex, vUv + vec2(px.x, 0.0)).rgb;
+  vec3 h = texture(uTex, vUv + vec2(0.0, px.y)).rgb;
+
+  float bL = luma709(b), dL = luma709(d), eL = luma709(e), fL = luma709(f), hL = luma709(h);
+  float nz = 0.25 * (bL + dL + fL + hL) - eL;
+  float rangeL = max(max(bL, dL), max(eL, max(fL, hL))) - min(min(bL, dL), min(eL, min(fL, hL)));
+  nz = 1.0 - 0.5 * clamp(abs(nz) / max(rangeL, 1e-4), 0.0, 1.0);
+
+  vec3 mn = min(min(b, d), min(f, h));
+  vec3 mx = max(max(b, d), max(f, h));
+  vec3 hitMin = min(mn, e) / max(4.0 * mx, vec3(1e-4));
+  vec3 hitMax = (1.0 - max(mx, e)) / max(4.0 * mn - 4.0, vec3(-1e-4));
+  vec3 lobeRGB = max(-hitMin, hitMax);
+  float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0));
+
+  float w = clamp(lobe * mix(0.0, 1.5, uSharpness) * nz, -0.22, 0.0);
+  vec3 rcas = (e + w * (b + d + f + h)) / (1.0 + 4.0 * w);
+  vec3 detail = e - 0.25 * (b + d + f + h);
+  vec3 boosted = rcas + detail * (uSharpness * 0.35 * nz);
+
+  vec3 mnAll = min(mn, e);
+  vec3 mxAll = max(mx, e);
+  fragColor = vec4(clamp(boosted, mnAll * 0.94, min(vec3(1.0), mxAll * 1.06)), 1.0);
+}
+`
+
+/**
+ * Pass 3a：Lightroom 細節增強降採樣（ColorDetailReduce.hlsl）
+ */
+const FRAG_DETAIL_REDUCE = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uSrcSize;
+${GLSL_COMMON}
+void main() {
+  vec2 px = 1.0 / max(uSrcSize, vec2(1.0));
+  float logSum = 0.0;
+  float minCh = 1.0;
+  for (int y = -1; y <= 1; y += 2) {
+    for (int x = -1; x <= 1; x += 2) {
+      vec3 c = srgbToLinear(texture(uTex, vUv + vec2(float(x), float(y)) * px * 1.25).rgb);
+      logSum += log2(max(luma709(c), 1e-4));
+      minCh = min(minCh, min(c.r, min(c.g, c.b)));
+    }
+  }
+  fragColor = vec4(logSum * 0.25, minCh, 0.0, 1.0);
+}
+`
+
+/**
+ * Pass 3b：Lightroom 細節增強模糊（ColorDetailBlur.hlsl）
+ */
+const FRAG_DETAIL_BLUR = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+uniform vec2 uDir;
+void main() {
+  vec2 px = uDir / max(uTexSize, vec2(1.0));
+  vec2 acc = vec2(0.0);
+  const float w[5] = float[5](0.06136, 0.24477, 0.38774, 0.24477, 0.06136);
+  for (int i = -2; i <= 2; ++i) {
+    acc += texture(uTex, vUv + float(i) * px * 1.75).rg * w[i + 2];
+  }
+  fragColor = vec4(acc, 0.0, 1.0);
+}
+`
+
+/**
+ * Pass 3c：Texture / Clarity / Dehaze + Color Grade + Oklab 感知色彩高光保護（移植自 NrCorrection.hlsli）
+ */
+const FRAG_DETAIL_GRADE_OKLAB = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform sampler2D uLowTex;
+uniform vec2 uTexSize;
+uniform float uTexture;
+uniform float uClarity;
+uniform float uDehaze;
+uniform float uVibrance;
+uniform float uContrast;
+uniform float uExposure;
+uniform int uOklabProtect;
+
+${GLSL_COMMON}
+
+float logLuma(vec3 c) {
+  return log2(max(luma709(max(c, 0.0)), 1e-4));
+}
+
+// Bjorn Ottosson Oklab（移植自 Veyra-NRVideo/shaders/NrCorrection.hlsli）
+vec3 linearToOklab(vec3 c) {
+  vec3 lms = vec3(
+    dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+    dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+    dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005))
+  );
+  lms = sign(lms) * pow(abs(lms), vec3(1.0 / 3.0));
+  return vec3(
+    dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468)),
+    dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+    dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660))
+  );
+}
+
+vec3 oklabToLinear(vec3 lab) {
+  vec3 v = vec3(
+    lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+    lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+    lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z
+  );
+  v = v * v * v;
+  return vec3(
+    dot(v, vec3( 4.0767416621, -3.3077115913,  0.2309699292)),
+    dot(v, vec3(-1.2684380046,  2.6097574011, -0.3413193965)),
+    dot(v, vec3(-0.0041960863, -0.7034186147,  1.7076147010))
+  );
+}
+
+bool inGamut(vec3 rgb) {
+  return all(greaterThanEqual(rgb, vec3(-1e-5))) && all(lessThanEqual(rgb, vec3(1.0 + 1e-5)));
+}
+
+float highlightShoulder(float target, float orig) {
+  float start = clamp(orig, 0.0, 1.0);
+  float room = max(1.0 - start, 0.0);
+  float knee = start + room * 0.5;
+  if (target <= knee) return target;
+  float span = room * 0.5;
+  return span > 1e-6 ? knee + span * (1.0 - exp(-(target - knee) / span)) : start;
+}
+
+vec3 applyOklabProtect(vec3 origLin, vec3 candLin) {
+  vec3 o = linearToOklab(max(origLin, 0.0));
+  vec3 c = linearToOklab(max(candLin, 0.0));
+  vec3 d = c - o;
+  // 高光肩部柔滾降（避免增強後雲朵/反光死白）
+  if (d.x > 0.0) {
+    float target = o.x + d.x;
+    d.x = mix(target, highlightShoulder(target, o.x), 0.72) - o.x;
+  }
+  // 16 步色域射線搜尋：避免單通道裁切造成色偏
+  vec3 lab = vec3(clamp(o.x + d.x, 0.0, 1.0), o.yz + d.yz);
+  vec3 rgb = oklabToLinear(lab);
+  if (!inGamut(rgb)) {
+    float lo = 0.0;
+    float hi = 1.0;
+    for (int k = 0; k < 16; ++k) {
+      float mid = 0.5 * (lo + hi);
+      if (inGamut(oklabToLinear(vec3(lab.x, lab.yz * mid)))) lo = mid;
+      else hi = mid;
+    }
+    rgb = oklabToLinear(vec3(lab.x, lab.yz * lo));
+  }
+  return clamp(rgb, 0.0, 1.0);
+}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec3 origLin = srgbToLinear(texture(uTex, vUv).rgb);
+  vec3 c = origLin;
+  float lum = logLuma(c);
+  float delta = 0.0;
+
+  if (uTexture > 0.001) {
+    float r = 2.0;
+    float ring = 0.0;
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  0.0) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  0.0) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0, -r) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0,  r) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r, -r) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  r) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  r) * px).rgb));
+    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r, -r) * px).rgb));
+    delta += uTexture * 1.15 * (lum - ring * 0.125);
+  }
+
+  vec2 lowBase = vec2(0.0);
+  if (uClarity > 0.001 || uDehaze > 0.001) {
+    lowBase = texture(uLowTex, vUv).rg;
+  }
+
+  if (uClarity > 0.001) {
+    float m = clamp((lum + 8.0) / 9.0, 0.0, 1.0);
+    float midtone = clamp(1.0 - (2.0 * m - 1.0) * (2.0 * m - 1.0), 0.0, 1.0);
+    delta += uClarity * 0.95 * (lum - lowBase.x) * midtone;
+  }
+
+  c *= exp2(clamp(delta, -1.5, 1.5));
+
+  if (uDehaze > 0.001) {
+    float own = min(c.r, min(c.g, c.b));
+    float v = uDehaze * min(0.9 * clamp(lowBase.y, 0.0, 1.0) + 0.035, 0.5 * max(own, 0.0));
+    vec3 clipped = min(c, vec3(1.0));
+    c = (clipped - v) / max(1.0 - v, 0.15) + (c - clipped);
+  }
+
+  if (abs(uExposure) > 0.001) {
+    c *= exp2(uExposure);
+  }
+
+  vec3 srgb = linearToSrgb(clamp(c, 0.0, 1.0));
+  if (abs(uContrast) > 0.001) {
+    srgb = (srgb - 0.5) * (1.0 + uContrast * 0.85) + 0.5;
+  }
+  if (abs(uVibrance) > 0.001) {
+    float l = luma709(srgb);
+    float sat = max(srgb.r, max(srgb.g, srgb.b)) - min(srgb.r, min(srgb.g, srgb.b));
+    srgb = mix(vec3(l), srgb, 1.0 + uVibrance * 1.45 * (1.0 - clamp(sat, 0.0, 1.0)));
+  }
+
+  if (uOklabProtect == 1) {
+    vec3 protectedLin = applyOklabProtect(origLin, srgbToLinear(clamp(srgb, 0.0, 1.0)));
+    srgb = linearToSrgb(protectedLin);
+  }
+
+  fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+}
+`
+
+/**
+ * Pass 4a：SMAA Edge Detection（亮度邊緣偵測）
+ */
+const FRAG_SMAA_EDGES = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+
+${GLSL_COMMON}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  const float threshold = 0.08;
+
+  float L  = luma709(texture(uTex, vUv).rgb);
+  float Lleft = luma709(texture(uTex, vUv + vec2(-1.0,  0.0) * px).rgb);
+  float Ltop  = luma709(texture(uTex, vUv + vec2( 0.0, -1.0) * px).rgb);
+
+  vec4 delta;
+  delta.xy = abs(L - vec2(Lleft, Ltop));
+  vec2 edges = step(vec2(threshold), delta.xy);
+  if (dot(edges, vec2(1.0)) == 0.0) {
+    fragColor = vec4(0.0);
+    return;
+  }
+
+  float Lright  = luma709(texture(uTex, vUv + vec2( 1.0,  0.0) * px).rgb);
+  float Lbottom = luma709(texture(uTex, vUv + vec2( 0.0,  1.0) * px).rgb);
+  delta.zw = abs(L - vec2(Lright, Lbottom));
+
+  vec2 maxDelta = max(delta.xy, delta.zw);
+  float Lleftleft = luma709(texture(uTex, vUv + vec2(-2.0,  0.0) * px).rgb);
+  float Ltoptop   = luma709(texture(uTex, vUv + vec2( 0.0, -2.0) * px).rgb);
+  delta.zw = abs(vec2(Lleft, Ltop) - vec2(Lleftleft, Ltoptop));
+  maxDelta = max(maxDelta.xy, delta.zw);
+
+  float finalDelta = max(maxDelta.x, maxDelta.y);
+  edges.xy *= step(finalDelta, 2.0 * delta.xy);
+  fragColor = vec4(edges, 0.0, 1.0);
+}
+`
+
+/**
+ * Pass 4b：SMAA Blending Weight Calculation（MIT 預計算 AreaTex + SearchTex）
+ */
+const FRAG_SMAA_WEIGHTS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uEdgesTex;
+uniform sampler2D uAreaTex;
+uniform sampler2D uSearchTex;
+uniform vec2 uTexSize;
+
+const int MAX_SEARCH_STEPS = 16;
+const float AREATEX_MAX_DISTANCE = 16.0;
+const vec2 AREATEX_PIXEL_SIZE = vec2(1.0 / 160.0, 1.0 / 560.0);
+const float AREATEX_SUBTEX_SIZE = 1.0 / 7.0;
+const vec2 SEARCHTEX_SIZE = vec2(66.0, 33.0);
+const vec2 SEARCHTEX_PACKED_SIZE = vec2(64.0, 16.0);
+
+float searchLength(vec2 e, float offset) {
+  vec2 scale = SEARCHTEX_SIZE * vec2(0.5, -1.0);
+  vec2 bias = SEARCHTEX_SIZE * vec2(offset, 1.0);
+  scale += vec2(-1.0, 1.0);
+  bias += vec2(0.5, -0.5);
+  scale *= 1.0 / SEARCHTEX_PACKED_SIZE;
+  bias *= 1.0 / SEARCHTEX_PACKED_SIZE;
+  return texture(uSearchTex, scale * e + bias).r;
+}
+
+float searchXLeft(vec2 texcoord, float end, vec2 px) {
+  vec2 e = vec2(0.0, 1.0);
+  for (int i = 0; i < MAX_SEARCH_STEPS; ++i) {
+    if (!(texcoord.x > end && e.g > 0.8281 && e.r == 0.0)) break;
+    e = texture(uEdgesTex, texcoord).rg;
+    texcoord -= vec2(2.0, 0.0) * px;
+  }
+  float offset = -(255.0 / 127.0) * searchLength(e, 0.0) + 3.25;
+  return texcoord.x + px.x * offset;
+}
+
+float searchXRight(vec2 texcoord, float end, vec2 px) {
+  vec2 e = vec2(0.0, 1.0);
+  for (int i = 0; i < MAX_SEARCH_STEPS; ++i) {
+    if (!(texcoord.x < end && e.g > 0.8281 && e.r == 0.0)) break;
+    e = texture(uEdgesTex, texcoord).rg;
+    texcoord += vec2(2.0, 0.0) * px;
+  }
+  float offset = -(255.0 / 127.0) * searchLength(e, 0.5) + 3.25;
+  return texcoord.x - px.x * offset;
+}
+
+float searchYUp(vec2 texcoord, float end, vec2 px) {
+  vec2 e = vec2(1.0, 0.0);
+  for (int i = 0; i < MAX_SEARCH_STEPS; ++i) {
+    if (!(texcoord.y > end && e.r > 0.8281 && e.g == 0.0)) break;
+    e = texture(uEdgesTex, texcoord).rg;
+    texcoord -= vec2(0.0, 2.0) * px;
+  }
+  float offset = -(255.0 / 127.0) * searchLength(e.gr, 0.0) + 3.25;
+  return texcoord.y + px.y * offset;
+}
+
+float searchYDown(vec2 texcoord, float end, vec2 px) {
+  vec2 e = vec2(1.0, 0.0);
+  for (int i = 0; i < MAX_SEARCH_STEPS; ++i) {
+    if (!(texcoord.y < end && e.r > 0.8281 && e.g == 0.0)) break;
+    e = texture(uEdgesTex, texcoord).rg;
+    texcoord += vec2(0.0, 2.0) * px;
+  }
+  float offset = -(255.0 / 127.0) * searchLength(e.gr, 0.5) + 3.25;
+  return texcoord.y - px.y * offset;
+}
+
+vec2 sampleArea(vec2 dist, float e1, float e2) {
+  vec2 texcoord = vec2(AREATEX_MAX_DISTANCE) * round(4.0 * vec2(e1, e2)) + dist;
+  texcoord = AREATEX_PIXEL_SIZE * texcoord + 0.5 * AREATEX_PIXEL_SIZE;
+  return texture(uAreaTex, texcoord).rg;
+}
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec4 weights = vec4(0.0);
+  vec2 e = texture(uEdgesTex, vUv).rg;
+
+  if (e.g > 0.0) {
+    vec2 d;
+    vec3 coords;
+    coords.x = searchXLeft(vUv + vec2(-0.25, -0.125) * px, vUv.x - float(MAX_SEARCH_STEPS) * 2.0 * px.x, px);
+    coords.y = vUv.y - 0.25 * px.y;
+    d.x = coords.x;
+    float e1 = texture(uEdgesTex, coords.xy).r;
+
+    coords.z = searchXRight(vUv + vec2(1.25, -0.125) * px, vUv.x + float(MAX_SEARCH_STEPS) * 2.0 * px.x, px);
+    d.y = coords.z;
+    d = abs(round(uTexSize.x * (d - vUv.x)));
+    vec2 sqrtD = sqrt(d);
+    float e2 = texture(uEdgesTex, vec2(coords.z + px.x, coords.y)).r;
+    weights.rg = sampleArea(sqrtD, e1, e2);
+  }
+
+  if (e.r > 0.0) {
+    vec2 d;
+    vec3 coords;
+    coords.y = searchYUp(vUv + vec2(-0.125, -0.25) * px, vUv.y - float(MAX_SEARCH_STEPS) * 2.0 * px.y, px);
+    coords.x = vUv.x - 0.25 * px.x;
+    d.x = coords.y;
+    float e1 = texture(uEdgesTex, coords.xy).g;
+
+    coords.z = searchYDown(vUv + vec2(-0.125, 1.25) * px, vUv.y + float(MAX_SEARCH_STEPS) * 2.0 * px.y, px);
+    d.y = coords.z;
+    d = abs(round(uTexSize.y * (d - vUv.y)));
+    vec2 sqrtD = sqrt(d);
+    float e2 = texture(uEdgesTex, vec2(coords.x, coords.z + px.y)).g;
+    weights.ba = sampleArea(sqrtD, e1, e2);
+  }
+
+  fragColor = weights;
+}
+`
+
+/**
+ * Pass 4c：SMAA Neighborhood Blending（子像素混合，保護細紋與字幕不糊）
+ */
+const FRAG_SMAA_BLEND = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uColorTex;
+uniform sampler2D uBlendTex;
+uniform vec2 uTexSize;
+
+void main() {
+  vec2 px = 1.0 / max(uTexSize, vec2(1.0));
+  vec4 a;
+  a.x = texture(uBlendTex, vUv + vec2(1.0, 0.0) * px).a;
+  a.y = texture(uBlendTex, vUv + vec2(0.0, 1.0) * px).g;
+  a.wz = texture(uBlendTex, vUv).xz;
+
+  if (dot(a, vec4(1.0)) < 1e-5) {
+    fragColor = texture(uColorTex, vUv);
+    return;
+  }
+
+  bool h = max(a.x, a.z) > max(a.y, a.w);
+  vec4 blendingOffset = vec4(0.0, a.y, 0.0, a.w);
+  vec2 blendingWeight = a.yw;
+  if (h) {
+    blendingOffset = vec4(a.x, 0.0, a.z, 0.0);
+    blendingWeight = a.xz;
+  }
+  blendingWeight /= max(dot(blendingWeight, vec2(1.0)), 1e-5);
+
+  vec4 c1 = texture(uColorTex, vUv + blendingOffset.xy * px);
+  vec4 c2 = texture(uColorTex, vUv - blendingOffset.zw * px);
+  fragColor = blendingWeight.x * c1 + blendingWeight.y * c2;
+}
+`
+
+/**
+ * Pass 5 (Final)：TPDF 輸出抖動（HdrColor.hlsli OutputDither）+ A/B 分屏輸出
+ */
+const FRAG_FINAL = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uEnhancedTex;
+uniform sampler2D uOriginalTex;
+uniform int uDither;
+uniform int uAbCompare;
+uniform float uAbPos;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec3 tpdfDither(vec3 c, vec2 fragCoord) {
+  float n1 = hash12(fragCoord);
+  float n2 = hash12(fragCoord + vec2(47.3, 19.7));
+  return clamp(c + vec3((n1 - n2) / 255.0), 0.0, 1.0);
+}
+
+void main() {
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+  vec3 color;
+  if (uAbCompare == 1 && vUv.x < uAbPos) {
+    color = texture(uOriginalTex, uv).rgb;
+  } else {
+    color = texture(uEnhancedTex, uv).rgb;
+    if (uDither == 1) {
+      color = tpdfDither(color, gl_FragCoord.xy);
+    }
+  }
+  fragColor = vec4(color, 1.0);
+}
+`
+
+/* ---------- WebGL2 工具與 FBO / CNN 執行管理 ---------- */
+
+interface FboTarget {
+  fbo: WebGLFramebuffer
+  tex: WebGLTexture
+  w: number
+  h: number
+  isFloat: boolean
+}
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type)
+  if (!shader) return null
+  gl.shaderSource(shader, source)
+  gl.compileShader(shader)
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.warn('[upscaler] shader 編譯失敗：', gl.getShaderInfoLog(shader))
+    gl.deleteShader(shader)
+    return null
+  }
+  return shader
+}
+
+function createProgram(gl: WebGL2RenderingContext, fragSource: string): WebGLProgram | null {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_FBO)
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSource)
+  if (!vs || !fs) {
+    if (vs) gl.deleteShader(vs)
+    if (fs) gl.deleteShader(fs)
+    return null
+  }
+  const prog = gl.createProgram()
+  if (!prog) {
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    return null
+  }
+  gl.attachShader(prog, vs)
+  gl.attachShader(prog, fs)
+  gl.linkProgram(prog)
+  gl.deleteShader(vs)
+  gl.deleteShader(fs)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.warn('[upscaler] program 連結失敗：', gl.getProgramInfoLog(prog))
+    gl.deleteProgram(prog)
+    return null
+  }
+  return prog
+}
+
+function createFbo(gl: WebGL2RenderingContext, w: number, h: number, isFloat: boolean): FboTarget | null {
+  const tex = gl.createTexture()
+  const fbo = gl.createFramebuffer()
+  if (!tex || !fbo) {
+    if (tex) gl.deleteTexture(tex)
+    if (fbo) gl.deleteFramebuffer(fbo)
+    return null
+  }
+  gl.bindTexture(gl.TEXTURE_2D, tex)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  if (isFloat) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null)
+  } else {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  return { fbo, tex, w, h, isFloat }
+}
+
+function ensureFbo(
+  gl: WebGL2RenderingContext,
+  current: FboTarget | null,
+  w: number,
+  h: number,
+  isFloat = false
+): FboTarget | null {
+  const tw = Math.max(1, Math.round(w))
+  const th = Math.max(1, Math.round(h))
+  if (current && current.w === tw && current.h === th && current.isFloat === isFloat) return current
+  if (current) {
+    gl.deleteFramebuffer(current.fbo)
+    gl.deleteTexture(current.tex)
+  }
+  return createFbo(gl, tw, th, isFloat)
+}
+
+function destroyFbo(gl: WebGL2RenderingContext, target: FboTarget | null): void {
+  if (!target) return
+  gl.deleteFramebuffer(target.fbo)
+  gl.deleteTexture(target.tex)
+}
+
+interface CompiledCnnPass {
+  def: CnnPassDef
+  prog: WebGLProgram
+}
+
+/* ---------- 控制器 ---------- */
+
+export interface UpscalerController {
+  getState(): UpscaleState
+  setPreset(id: Exclude<UpscalePresetId, 'custom'>): void
+  updateParams(patch: Partial<UpscaleParams>): void
+  updateInterp(patch: Partial<FpsInterpParams>): void
+  getFpsStats(): FpsRuntimeStats
+  setAbCompare(enabled: boolean): void
+  setAbPosition(pos: number): void
+  /** 僅重設畫質增強參數（不動動態補幀） */
+  resetUpscale(): void
+  /** 僅重設動態補幀參數（不動畫質增強） */
+  resetInterp(): void
+  reset(): void
+  destroy(): void
+}
+
+interface AttachOptions {
+  video: HTMLVideoElement
+  initialState?: UpscaleState
+  /** 直播源預設關閉補幀（仍可手動開啟，且不覆蓋點播偏好） */
+  live?: boolean
+  onStateChange?: (state: UpscaleState) => void
+  onNotice?: (message: string) => void
+  onCorsBlocked?: () => void
+  onUnsupported?: () => void
+}
+
+type VideoWithRVFC = HTMLVideoElement & {
+  requestVideoFrameCallback?: (cb: (now: DOMHighResTimeStamp, meta?: { mediaTime?: number }) => void) => number
+  cancelVideoFrameCallback?: (handle: number) => void
+}
+
+export function attachUpscaler(opts: AttachOptions): UpscalerController {
+  const video = opts.video as VideoWithRVFC
+  const parent = video.parentElement
+  const baseState = opts.initialState
+    ? {
+        ...opts.initialState,
+        params: { ...opts.initialState.params },
+        interp: { ...opts.initialState.interp }
+      }
+    : loadUpscaleState()
+  // 直播模式預設關閉動態補幀，避免直播訊號不穩放大抖動
+  let state: UpscaleState = opts.live
+    ? { ...baseState, interp: { ...baseState.interp, mode: 'off' } }
+    : baseState
+  let destroyed = false
+  let corsBlocked = false
+  let unsupported = false
+  let hasPrevFrame = false
+
+  const fpsCtrl = new FpsDynamicController({
+    onTierChange: (effective, _requested, degraded) => {
+      const label = getFpsModeLabel(effective)
+      opts.onNotice?.(
+        degraded
+          ? `動態補幀負載過高，已自動降級至「${label}」`
+          : `GPU 餘裕恢復，動態補幀已自動回升至「${label}」`
+      )
+    }
+  })
+  fpsCtrl.setRequestedMode(state.interp.mode)
+
+  const canvas = document.createElement('canvas')
+  canvas.style.position = 'absolute'
+  canvas.style.pointerEvents = 'none'
+  canvas.style.display = 'none'
+  // ArtPlayer 的 .art-video 是 z-index: 10，字幕是 20，控制列是 40+；
+  // 畫布設在 12 才能蓋過原生 <video> 且不遮擋字幕與控制列。
+  canvas.style.zIndex = '12'
+  canvas.style.left = '0'
+  canvas.style.top = '0'
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
+  if (parent) parent.appendChild(canvas)
+
+  // A/B 分屏拖曳線與標籤
+  const splitLayer = document.createElement('div')
+  splitLayer.style.position = 'absolute'
+  splitLayer.style.display = 'none'
+  splitLayer.style.zIndex = '15'
+  splitLayer.style.pointerEvents = 'none'
+
+  const splitLine = document.createElement('div')
+  splitLine.style.position = 'absolute'
+  splitLine.style.top = '0'
+  splitLine.style.bottom = '0'
+  splitLine.style.width = '2px'
+  splitLine.style.marginLeft = '-1px'
+  splitLine.style.background = 'rgba(255, 255, 255, 0.92)'
+  splitLine.style.boxShadow = '0 0 8px rgba(0, 0, 0, 0.55)'
+  splitLine.style.pointerEvents = 'auto'
+  splitLine.style.cursor = 'ew-resize'
+
+  const splitHandle = document.createElement('div')
+  splitHandle.style.position = 'absolute'
+  splitHandle.style.top = '50%'
+  splitHandle.style.left = '50%'
+  splitHandle.style.transform = 'translate(-50%, -50%)'
+  splitHandle.style.width = '28px'
+  splitHandle.style.height = '28px'
+  splitHandle.style.borderRadius = '999px'
+  splitHandle.style.background = 'rgba(15, 23, 42, 0.82)'
+  splitHandle.style.border = '1.5px solid rgba(255, 255, 255, 0.92)'
+  splitHandle.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.45)'
+  splitHandle.style.display = 'flex'
+  splitHandle.style.alignItems = 'center'
+  splitHandle.style.justifyContent = 'center'
+  splitHandle.style.color = '#fff'
+  splitHandle.style.fontSize = '11px'
+  splitHandle.style.fontWeight = '700'
+  splitHandle.style.userSelect = 'none'
+  splitHandle.textContent = '⇄'
+  splitLine.appendChild(splitHandle)
+
+  const makeTag = (text: string, side: 'left' | 'right'): HTMLDivElement => {
+    const tag = document.createElement('div')
+    tag.textContent = text
+    tag.style.position = 'absolute'
+    tag.style.top = '12px'
+    tag.style[side] = '14px'
+    tag.style.padding = '3px 9px'
+    tag.style.borderRadius = '999px'
+    tag.style.background = 'rgba(15, 23, 42, 0.68)'
+    tag.style.backdropFilter = 'blur(6px)'
+    tag.style.border = '1px solid rgba(255, 255, 255, 0.18)'
+    tag.style.color = '#fff'
+    tag.style.fontSize = '11.5px'
+    tag.style.fontWeight = '600'
+    tag.style.pointerEvents = 'none'
+    return tag
+  }
+  const leftTag = makeTag('原圖', 'left')
+  const rightTag = makeTag('增強', 'right')
+  splitLayer.appendChild(splitLine)
+  splitLayer.appendChild(leftTag)
+  splitLayer.appendChild(rightTag)
+  if (parent) parent.appendChild(splitLayer)
+
+  // 右上角雙獨立狀態標籤（參考 NVIDIA RTX Overlay 低亮度半透明風格，看片不刺眼）
+  const badgeBar = document.createElement('div')
+  badgeBar.style.position = 'absolute'
+  badgeBar.style.top = '10px'
+  badgeBar.style.right = '12px'
+  badgeBar.style.zIndex = '25'
+  badgeBar.style.pointerEvents = 'none'
+  badgeBar.style.display = 'none'
+  badgeBar.style.alignItems = 'center'
+  badgeBar.style.gap = '5px'
+  badgeBar.style.opacity = '0.78'
+
+  const makePill = (dotColor: string): { pill: HTMLDivElement; text: HTMLSpanElement } => {
+    const pill = document.createElement('div')
+    pill.style.display = 'none'
+    pill.style.alignItems = 'center'
+    pill.style.gap = '5px'
+    pill.style.padding = '2px 7px'
+    pill.style.borderRadius = '4px'
+    pill.style.background = 'rgba(0, 0, 0, 0.42)'
+    pill.style.backdropFilter = 'blur(4px)'
+    pill.style.color = 'rgba(226, 232, 240, 0.78)'
+    pill.style.fontSize = '10.5px'
+    pill.style.fontWeight = '500'
+    pill.style.letterSpacing = '0.03em'
+    pill.style.lineHeight = '1.35'
+    pill.style.fontVariantNumeric = 'tabular-nums'
+    pill.style.border = '1px solid rgba(255, 255, 255, 0.08)'
+    const d = document.createElement('span')
+    d.style.width = '5px'
+    d.style.height = '5px'
+    d.style.borderRadius = '999px'
+    d.style.background = dotColor
+    d.style.opacity = '0.85'
+    const text = document.createElement('span')
+    pill.appendChild(d)
+    pill.appendChild(text)
+    return { pill, text }
+  }
+
+  const upscaleBadge = makePill('#76B900')
+  const interpBadge = makePill('#76B900')
+  badgeBar.appendChild(upscaleBadge.pill)
+  badgeBar.appendChild(interpBadge.pill)
+  if (parent) parent.appendChild(badgeBar)
+
+  let draggingSplit = false
+  const onSplitPointerDown = (e: PointerEvent): void => {
+    e.stopPropagation()
+    e.preventDefault()
+    draggingSplit = true
+    splitLine.setPointerCapture?.(e.pointerId)
+  }
+  const onSplitPointerMove = (e: PointerEvent): void => {
+    if (!draggingSplit) return
+    e.stopPropagation()
+    const rect = splitLayer.getBoundingClientRect()
+    if (rect.width <= 0) return
+    setAbPosition(Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width)))
+  }
+  const onSplitPointerUp = (e: PointerEvent): void => {
+    if (!draggingSplit) return
+    draggingSplit = false
+    splitLine.releasePointerCapture?.(e.pointerId)
+  }
+  splitLine.addEventListener('pointerdown', onSplitPointerDown)
+  window.addEventListener('pointermove', onSplitPointerMove)
+  window.addEventListener('pointerup', onSplitPointerUp)
+
+  // 即時輸出 FPS 統計（每 450ms 更新一次右上角標籤，避免頻繁 DOM 寫入）
+  let fpsFrameCount = 0
+  let fpsWindowStart = 0
+  let measuredOutFps = 0
+
+  function resetFpsMeter(): void {
+    fpsFrameCount = 0
+    fpsWindowStart = 0
+    measuredOutFps = 0
+  }
+
+  function recordPresentedFrame(nowMs: number): void {
+    if (video.paused || video.ended) {
+      if (measuredOutFps !== 0) {
+        resetFpsMeter()
+        updateOverlays()
+      }
+      return
+    }
+    if (fpsWindowStart === 0) {
+      fpsWindowStart = nowMs
+      fpsFrameCount = 1
+      return
+    }
+    fpsFrameCount++
+    const elapsed = nowMs - fpsWindowStart
+    if (elapsed >= 450) {
+      const nextFps = Math.round((fpsFrameCount * 1000) / elapsed)
+      fpsWindowStart = nowMs
+      fpsFrameCount = 0
+      if (nextFps !== measuredOutFps) {
+        measuredOutFps = nextFps
+        updateOverlays()
+      }
+    }
+  }
+
+  function updateOverlays(): void {
+    if (destroyed) {
+      badgeBar.style.display = 'none'
+      splitLayer.style.display = 'none'
+      return
+    }
+    if (isRtxPassthrough(state.params)) {
+      // RTX VSR 依賴 Chromium DirectComposition 硬體覆蓋層（Hardware Overlay）：
+      // 不能在 <video> 上方疊加帶 backdrop-filter 的元素，否則會迫使瀏覽器退回軟體合成導致 VSR 不觸發。
+      splitLayer.style.display = 'none'
+      badgeBar.style.display = 'none'
+      return
+    }
+    const upscaleOn = !corsBlocked && isWebglActive(state.params)
+    const interpOn = !corsBlocked && state.interp.mode !== 'off'
+    if (!upscaleOn && !interpOn) {
+      badgeBar.style.display = 'none'
+      splitLayer.style.display = 'none'
+      return
+    }
+
+    const { label: upscaleLabel } = getPresetDisplayLabel(state.presetId)
+
+    if (state.abCompare) {
+      badgeBar.style.display = 'none'
+      splitLayer.style.display = 'block'
+      splitLine.style.left = `${(state.abPosition * 100).toFixed(2)}%`
+      rightTag.textContent = upscaleOn ? upscaleLabel : getFpsModeLabel(fpsCtrl.getEffectiveMode())
+      return
+    }
+
+    splitLayer.style.display = 'none'
+    badgeBar.style.display = 'inline-flex'
+
+    if (upscaleOn) {
+      const fpsTail = !interpOn && measuredOutFps > 0 ? ` · ${measuredOutFps} FPS` : ''
+      upscaleBadge.text.textContent = `${upscaleLabel}${fpsTail}`
+      upscaleBadge.pill.style.display = 'inline-flex'
+    } else {
+      upscaleBadge.pill.style.display = 'none'
+    }
+
+    if (interpOn) {
+      const modeName = getFpsModeLabel(fpsCtrl.getEffectiveMode())
+      let fpsPart = ''
+      if (measuredOutFps > 0) {
+        const nat = Math.round(fpsCtrl.getSnappedNativeFps())
+        fpsPart = measuredOutFps > nat + 2 ? ` · ${nat}→${measuredOutFps} FPS` : ` · ${measuredOutFps} FPS`
+      }
+      interpBadge.text.textContent = `${modeName}${fpsPart}`
+      interpBadge.pill.style.display = 'inline-flex'
+    } else {
+      interpBadge.pill.style.display = 'none'
+    }
+  }
+
+  let gl: WebGL2RenderingContext | null = null
+  let floatFboSupported = false
+  let vao: WebGLVertexArrayObject | null = null
+  let posBuf: WebGLBuffer | null = null
+  let uvBuf: WebGLBuffer | null = null
+  let srcTex: WebGLTexture | null = null
+  let smaaAreaTex: WebGLTexture | null = null
+  let smaaSearchTex: WebGLTexture | null = null
+
+  let fboSrcPing: FboTarget | null = null
+  let fboTempCurr: FboTarget | null = null
+  let fboTempPrev: FboTarget | null = null
+  let fboLuma: FboTarget | null = null
+  let fboHiLuma: FboTarget | null = null
+  let fboOutA: FboTarget | null = null
+  let fboOutB: FboTarget | null = null
+  let fboLowA: FboTarget | null = null
+  let fboLowB: FboTarget | null = null
+  let fboSmaaEdges: FboTarget | null = null
+  let fboSmaaWeights: FboTarget | null = null
+
+  // 動態補 FPS 專用雙幀緩衝與光流／AI 貼圖
+  let fboInterpPrev: FboTarget | null = null
+  let fboInterpCurr: FboTarget | null = null
+  let fboFlowPrev: FboTarget | null = null
+  let fboFlowCurr: FboTarget | null = null
+  let fboFlowRaw: FboTarget | null = null
+  let fboFlowSmooth: FboTarget | null = null
+  let fboAiDown: FboTarget | null = null
+  let aiMidTex: WebGLTexture | null = null
+  let aiFlowTex: WebGLTexture | null = null
+
+  let hasInterpPrev = false
+  let hasWebglFlow = false
+  let hasAiMid = false
+  let hasAiFlow = false
+  let aiFlowMaxDispX = 0.125
+  let aiFlowMaxDispY = 0.125
+  let aiSeq = 0
+  let aiInFlight = false
+  let aiErrorNotified = false
+  let prevSmallRgba: Uint8Array | null = null
+  let prevSmallW = 0
+  let prevSmallH = 0
+
+  // CNN 具名中間張量 FBO 池
+  const cnnFbos = new Map<string, FboTarget>()
+  let fsrcnnxCompiled: CompiledCnnPass[] | null = null
+  let anime4kCompiled: CompiledCnnPass[] | null = null
+
+  const programs: Partial<
+    Record<
+      | 'denoise'
+      | 'temporal'
+      | 'extractLuma'
+      | 'mergeLuma'
+      | 'rcas'
+      | 'detailReduce'
+      | 'detailBlur'
+      | 'detailGrade'
+      | 'smaaEdges'
+      | 'smaaWeights'
+      | 'smaaBlend'
+      | 'final'
+      | 'copyResize'
+      | 'webglFlow'
+      | 'flowSmooth'
+      | 'interpFinal',
+      WebGLProgram
+    >
+  > = {}
+
+  function initGL(): boolean {
+    if (gl) return true
+    if (unsupported) return false
+    const ctx = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance'
+    })
+    if (!ctx) {
+      unsupported = true
+      opts.onUnsupported?.()
+      return false
+    }
+    gl = ctx
+    floatFboSupported = Boolean(
+      gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+    )
+    gl.getExtension('OES_texture_half_float_linear')
+    gl.getExtension('OES_texture_float_linear')
+
+    programs.denoise = createProgram(gl, FRAG_DENOISE) ?? undefined
+    programs.temporal = createProgram(gl, FRAG_TEMPORAL) ?? undefined
+    programs.extractLuma = createProgram(gl, FRAG_EXTRACT_LUMA) ?? undefined
+    programs.mergeLuma = createProgram(gl, FRAG_MERGE_LUMA) ?? undefined
+    programs.rcas = createProgram(gl, FRAG_RCAS) ?? undefined
+    programs.detailReduce = createProgram(gl, FRAG_DETAIL_REDUCE) ?? undefined
+    programs.detailBlur = createProgram(gl, FRAG_DETAIL_BLUR) ?? undefined
+    programs.detailGrade = createProgram(gl, FRAG_DETAIL_GRADE_OKLAB) ?? undefined
+    programs.smaaEdges = createProgram(gl, FRAG_SMAA_EDGES) ?? undefined
+    programs.smaaWeights = createProgram(gl, FRAG_SMAA_WEIGHTS) ?? undefined
+    programs.smaaBlend = createProgram(gl, FRAG_SMAA_BLEND) ?? undefined
+    programs.final = createProgram(gl, FRAG_FINAL) ?? undefined
+    programs.copyResize = createProgram(gl, FRAG_COPY_RESIZE) ?? undefined
+    programs.webglFlow = createProgram(gl, FRAG_WEBGL_FLOW) ?? undefined
+    programs.flowSmooth = createProgram(gl, FRAG_FLOW_SMOOTH) ?? undefined
+    programs.interpFinal = createProgram(gl, FRAG_INTERP_FINAL) ?? undefined
+
+    if (!programs.final) {
+      unsupported = true
+      opts.onUnsupported?.()
+      return false
+    }
+
+    vao = gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    posBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+
+    uvBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(1)
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0)
+    gl.bindVertexArray(null)
+
+    srcTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, srcTex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+
+    const createLinearTex = (): WebGLTexture | null => {
+      if (!gl) return null
+      const t = gl.createTexture()
+      if (!t) return null
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      return t
+    }
+    aiMidTex = createLinearTex()
+    aiFlowTex = createLinearTex()
+
+    // 上傳 SMAA 預計算查表紋理（AreaTex 160x560 RG8 + SearchTex 64x16 R8）
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    smaaAreaTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, smaaAreaTex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RG8,
+      SMAA_AREA_W,
+      SMAA_AREA_H,
+      0,
+      gl.RG,
+      gl.UNSIGNED_BYTE,
+      getSmaaAreaBytes()
+    )
+
+    smaaSearchTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, smaaSearchTex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      SMAA_SEARCH_W,
+      SMAA_SEARCH_H,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      getSmaaSearchBytes()
+    )
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+
+    return true
+  }
+
+  /** 延遲編譯 CNN 著色器，避免未啟用時拖慢首幀啟動 */
+  function ensureCnnCompiled(kind: 'fsrcnnx' | 'anime4k_cnn'): CompiledCnnPass[] | null {
+    if (!gl) return null
+    if (kind === 'fsrcnnx') {
+      if (fsrcnnxCompiled) return fsrcnnxCompiled
+      const list: CompiledCnnPass[] = []
+      for (const def of FSRCNNX_PASSES) {
+        const prog = createProgram(gl, def.frag)
+        if (!prog) return null
+        list.push({ def, prog })
+      }
+      fsrcnnxCompiled = list
+      return list
+    } else {
+      if (anime4kCompiled) return anime4kCompiled
+      const list: CompiledCnnPass[] = []
+      for (const def of ANIME4K_CNN_PASSES) {
+        const prog = createProgram(gl, def.frag)
+        if (!prog) return null
+        list.push({ def, prog })
+      }
+      anime4kCompiled = list
+      return list
+    }
+  }
+
+  function getOrCreateCnnFbo(key: string, w: number, h: number): FboTarget | null {
+    if (!gl) return null
+    const existing = cnnFbos.get(key) ?? null
+    const next = ensureFbo(gl, existing, w, h, floatFboSupported)
+    if (next) cnnFbos.set(key, next)
+    return next
+  }
+
+  function bindProgram(prog: WebGLProgram): void {
+    if (!gl || !vao) return
+    gl.useProgram(prog)
+    gl.bindVertexArray(vao)
+    const aPos = gl.getAttribLocation(prog, 'aPos')
+    const aUv = gl.getAttribLocation(prog, 'aUv')
+    if (aPos >= 0 && posBuf) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
+      gl.enableVertexAttribArray(aPos)
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
+    }
+    if (aUv >= 0 && uvBuf) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf)
+      gl.enableVertexAttribArray(aUv)
+      gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0)
+    }
+  }
+
+  function bindTex(unit: number, tex: WebGLTexture, uniform: WebGLUniformLocation | null): void {
+    if (!gl) return
+    gl.activeTexture(gl.TEXTURE0 + unit)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    if (uniform) gl.uniform1i(uniform, unit)
+  }
+
+  /** 執行多 Pass CNN 圖（自動避免讀寫同一張 FBO 造成 feedback loop） */
+  function runCnnGraph(
+    passes: CompiledCnnPass[],
+    inputName: string,
+    inputTex: WebGLTexture,
+    baseW: number,
+    baseH: number,
+    finalTarget: FboTarget
+  ): FboTarget | null {
+    if (!gl) return null
+    const slots = new Map<string, { tex: WebGLTexture; w: number; h: number }>()
+    slots.set(inputName, { tex: inputTex, w: baseW, h: baseH })
+
+    for (let i = 0; i < passes.length; i++) {
+      const { def, prog } = passes[i]
+      const isLast = i === passes.length - 1
+      const tw = baseW * def.scale
+      const th = baseH * def.scale
+
+      let dst: FboTarget | null
+      if (isLast) {
+        dst = finalTarget
+      } else {
+        // 若目標槽位名稱與本次輸入重名，用獨立 key 避免 feedback loop
+        const slotKey = def.binds.includes(def.save) ? `${def.save}__pass${i}` : def.save
+        dst = getOrCreateCnnFbo(slotKey, tw, th)
+      }
+      if (!dst) return null
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo)
+      gl.viewport(0, 0, dst.w, dst.h)
+      bindProgram(prog)
+
+      for (let bIdx = 0; bIdx < def.binds.length; bIdx++) {
+        const bName = def.binds[bIdx]
+        const src = slots.get(bName)
+        if (!src) continue
+        bindTex(bIdx, src.tex, gl.getUniformLocation(prog, `u_${bName}`))
+        gl.uniform2f(gl.getUniformLocation(prog, `u_${bName}_size`), src.w, src.h)
+      }
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      slots.set(def.save, { tex: dst.tex, w: dst.w, h: dst.h })
+    }
+    return finalTarget
+  }
+
+  function syncCanvasSize(): boolean {
+    if (!parent) return false
+    const pRect = parent.getBoundingClientRect()
+    const vRect = video.getBoundingClientRect()
+    const w = Math.max(1, Math.round(vRect.width))
+    const h = Math.max(1, Math.round(vRect.height))
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    if (!vw || !vh) return false
+
+    const videoRatio = vw / vh
+    const boxRatio = w / h
+    let renderW = w
+    let renderH = h
+    if (videoRatio > boxRatio) renderH = w / videoRatio
+    else renderW = h * videoRatio
+
+    const offsetX = Math.round((w - renderW) / 2)
+    const offsetY = Math.round((h - renderH) / 2)
+    const cssW = Math.max(1, Math.round(renderW))
+    const cssH = Math.max(1, Math.round(renderH))
+
+    const left = Math.round(vRect.left - pRect.left) + offsetX
+    const top = Math.round(vRect.top - pRect.top) + offsetY
+    const stylePos = { left: `${left}px`, top: `${top}px`, width: `${cssW}px`, height: `${cssH}px` }
+    Object.assign(canvas.style, stylePos)
+    Object.assign(splitLayer.style, stylePos)
+
+    const targetW = Math.max(1, Math.round(cssW * dpr))
+    const targetH = Math.max(1, Math.round(cssH * dpr))
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW
+      canvas.height = targetH
+    }
+    return true
+  }
+
+  function renderFrame(meta?: { mediaTime?: number }): void {
+    const p = state.params
+    const interpEnabled = state.interp.mode !== 'off' && !isRtxPassthrough(p)
+    if (destroyed || corsBlocked || !isWebglActive(p, state.interp)) return
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return
+    if (!initGL() || !gl || !srcTex || !programs.final) return
+    if (!syncCanvasSize()) return
+
+    const nowMs = performance.now()
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    const ow = canvas.width
+    const oh = canvas.height
+
+    if (interpEnabled) {
+      const mTime = typeof meta?.mediaTime === 'number' ? meta.mediaTime : video.currentTime
+      fpsCtrl.onNativeVideoFrame(mTime, nowMs)
+    }
+
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, srcTex)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video)
+    } catch {
+      corsBlocked = true
+      canvas.style.display = 'none'
+      video.style.opacity = ''
+      updateOverlays()
+      stopLoop()
+      opts.onCorsBlocked?.()
+      return
+    }
+
+    let curTex: WebGLTexture = srcTex
+    let curW = vw
+    let curH = vh
+
+    // --- Pass 1a: Bilateral Mean 空間雙邊降噪 ---
+    if (p.denoise > 0 && programs.denoise) {
+      fboSrcPing = ensureFbo(gl, fboSrcPing, vw, vh, false)
+      if (fboSrcPing) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboSrcPing.fbo)
+        gl.viewport(0, 0, vw, vh)
+        bindProgram(programs.denoise)
+        bindTex(0, curTex, gl.getUniformLocation(programs.denoise, 'uTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.denoise, 'uTexSize'), vw, vh)
+        gl.uniform1f(gl.getUniformLocation(programs.denoise, 'uStrength'), p.denoise / 100)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        curTex = fboSrcPing.tex
+      }
+    }
+
+    // --- Pass 1b: 時域防閃爍（上一幀 FBO EMA + 3×3 鄰域防鬼影鉗位） ---
+    if (p.temporalDenoise && programs.temporal) {
+      const prevChanged = !fboTempPrev || fboTempPrev.w !== vw || fboTempPrev.h !== vh
+      if (prevChanged) hasPrevFrame = false
+      fboTempCurr = ensureFbo(gl, fboTempCurr, vw, vh, false)
+      fboTempPrev = ensureFbo(gl, fboTempPrev, vw, vh, false)
+      if (fboTempCurr && fboTempPrev) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboTempCurr.fbo)
+        gl.viewport(0, 0, vw, vh)
+        bindProgram(programs.temporal)
+        bindTex(0, curTex, gl.getUniformLocation(programs.temporal, 'uCurrTex'))
+        bindTex(1, fboTempPrev.tex, gl.getUniformLocation(programs.temporal, 'uPrevTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.temporal, 'uTexSize'), vw, vh)
+        gl.uniform1i(gl.getUniformLocation(programs.temporal, 'uHasPrev'), hasPrevFrame ? 1 : 0)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        curTex = fboTempCurr.tex
+        // 交換歷史幀指標
+        const tmp = fboTempPrev
+        fboTempPrev = fboTempCurr
+        fboTempCurr = tmp
+        hasPrevFrame = true
+      }
+    } else {
+      hasPrevFrame = false
+    }
+
+    // 準備輸出解析度 ping-pong FBO
+    fboOutA = ensureFbo(gl, fboOutA, ow, oh, false)
+    fboOutB = ensureFbo(gl, fboOutB, ow, oh, false)
+    if (!fboOutA || !fboOutB) return
+
+    let outWrite: FboTarget = fboOutA
+    let outRead: FboTarget = fboOutB
+    const swapOut = (): void => {
+      curTex = outWrite.tex
+      curW = outWrite.w
+      curH = outWrite.h
+      const tmp = outWrite
+      outWrite = outRead
+      outRead = tmp
+    }
+
+    // --- Pass 2: 真正 AI CNN 超解析度 ---
+    if (p.scaler === 'fsrcnnx' && programs.extractLuma && programs.mergeLuma) {
+      const compiled = ensureCnnCompiled('fsrcnnx')
+      // 若影片本身超過 1080p，CNN 在原尺寸跑會過重，安全限制內部推論寬度 ≤ 1920
+      const cnnScale = vw > 1920 ? 1920 / vw : 1
+      const cw = Math.max(16, Math.round(vw * cnnScale))
+      const ch = Math.max(16, Math.round(vh * cnnScale))
+      fboLuma = ensureFbo(gl, fboLuma, cw, ch, floatFboSupported)
+      fboHiLuma = ensureFbo(gl, fboHiLuma, cw * 2, ch * 2, floatFboSupported)
+
+      if (compiled && fboLuma && fboHiLuma) {
+        // 2a: 抽亮度
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboLuma.fbo)
+        gl.viewport(0, 0, cw, ch)
+        bindProgram(programs.extractLuma)
+        bindTex(0, curTex, gl.getUniformLocation(programs.extractLuma, 'uTex'))
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+        // 2b: 14-Pass FSRCNNX x2 神經網路推論
+        const hi = runCnnGraph(compiled, 'LUMA', fboLuma.tex, cw, ch, fboHiLuma)
+        if (hi) {
+          // 2c: 2× 高解析度亮度與色度合併至輸出解析度
+          gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
+          gl.viewport(0, 0, ow, oh)
+          bindProgram(programs.mergeLuma)
+          bindTex(0, curTex, gl.getUniformLocation(programs.mergeLuma, 'uColorTex'))
+          bindTex(1, hi.tex, gl.getUniformLocation(programs.mergeLuma, 'uHiLumaTex'))
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+          swapOut()
+        }
+      }
+    } else if (p.scaler === 'anime4k_cnn') {
+      const compiled = ensureCnnCompiled('anime4k_cnn')
+      const cnnScale = vw > 1920 ? 1920 / vw : 1
+      const cw = Math.max(16, Math.round(vw * cnnScale))
+      const ch = Math.max(16, Math.round(vh * cnnScale))
+      if (compiled) {
+        const dst = getOrCreateCnnFbo('__a4k_out__', cw, ch)
+        if (dst) {
+          const restored = runCnnGraph(compiled, 'MAIN', curTex, cw, ch, dst)
+          if (restored) {
+            curTex = restored.tex
+            curW = restored.w
+            curH = restored.h
+          }
+        }
+      }
+    }
+
+    // RCAS 自適應銳化（在目標解析度執行）
+    if (p.sharpness > 0 && programs.rcas) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
+      gl.viewport(0, 0, ow, oh)
+      bindProgram(programs.rcas)
+      bindTex(0, curTex, gl.getUniformLocation(programs.rcas, 'uTex'))
+      gl.uniform2f(gl.getUniformLocation(programs.rcas, 'uTexSize'), curW, curH)
+      gl.uniform1f(gl.getUniformLocation(programs.rcas, 'uSharpness'), p.sharpness / 100)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      swapOut()
+    }
+
+    // --- Pass 3: Lightroom 細節增強 + Color Grade + Oklab 保護 ---
+    const needDetailLow = p.clarity > 0 || p.dehaze > 0
+    const needDetailOrGrade =
+      p.texture > 0 ||
+      needDetailLow ||
+      p.vibrance !== 0 ||
+      p.contrast !== 0 ||
+      p.exposure !== 0
+
+    if (needDetailOrGrade && programs.detailGrade) {
+      let lowTex: WebGLTexture = curTex
+      if (needDetailLow && programs.detailReduce && programs.detailBlur) {
+        const lw = Math.max(8, Math.round(ow / 4))
+        const lh = Math.max(8, Math.round(oh / 4))
+        fboLowA = ensureFbo(gl, fboLowA, lw, lh, false)
+        fboLowB = ensureFbo(gl, fboLowB, lw, lh, false)
+        if (fboLowA && fboLowB) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fboLowA.fbo)
+          gl.viewport(0, 0, lw, lh)
+          bindProgram(programs.detailReduce)
+          bindTex(0, curTex, gl.getUniformLocation(programs.detailReduce, 'uTex'))
+          gl.uniform2f(gl.getUniformLocation(programs.detailReduce, 'uSrcSize'), curW, curH)
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fboLowB.fbo)
+          gl.viewport(0, 0, lw, lh)
+          bindProgram(programs.detailBlur)
+          bindTex(0, fboLowA.tex, gl.getUniformLocation(programs.detailBlur, 'uTex'))
+          gl.uniform2f(gl.getUniformLocation(programs.detailBlur, 'uTexSize'), lw, lh)
+          gl.uniform2f(gl.getUniformLocation(programs.detailBlur, 'uDir'), 1, 0)
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fboLowA.fbo)
+          gl.viewport(0, 0, lw, lh)
+          bindTex(0, fboLowB.tex, gl.getUniformLocation(programs.detailBlur, 'uTex'))
+          gl.uniform2f(gl.getUniformLocation(programs.detailBlur, 'uDir'), 0, 1)
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+          lowTex = fboLowA.tex
+        }
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
+      gl.viewport(0, 0, ow, oh)
+      bindProgram(programs.detailGrade)
+      bindTex(0, curTex, gl.getUniformLocation(programs.detailGrade, 'uTex'))
+      bindTex(1, lowTex, gl.getUniformLocation(programs.detailGrade, 'uLowTex'))
+      gl.uniform2f(gl.getUniformLocation(programs.detailGrade, 'uTexSize'), curW, curH)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uTexture'), p.texture / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uClarity'), p.clarity / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uDehaze'), p.dehaze / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uVibrance'), p.vibrance / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uContrast'), p.contrast / 100)
+      gl.uniform1f(gl.getUniformLocation(programs.detailGrade, 'uExposure'), (p.exposure / 50) * 0.75)
+      gl.uniform1i(gl.getUniformLocation(programs.detailGrade, 'uOklabProtect'), p.oklabProtect ? 1 : 0)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      swapOut()
+    }
+
+    // --- Pass 4: 完整 3-Pass SMAA 抗鋸齒 ---
+    if (
+      p.smaa &&
+      programs.smaaEdges &&
+      programs.smaaWeights &&
+      programs.smaaBlend &&
+      smaaAreaTex &&
+      smaaSearchTex
+    ) {
+      fboSmaaEdges = ensureFbo(gl, fboSmaaEdges, ow, oh, false)
+      fboSmaaWeights = ensureFbo(gl, fboSmaaWeights, ow, oh, false)
+      if (fboSmaaEdges && fboSmaaWeights) {
+        // 4a: Edge Detection
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboSmaaEdges.fbo)
+        gl.viewport(0, 0, ow, oh)
+        bindProgram(programs.smaaEdges)
+        bindTex(0, curTex, gl.getUniformLocation(programs.smaaEdges, 'uTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.smaaEdges, 'uTexSize'), ow, oh)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+        // 4b: Blending Weights
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboSmaaWeights.fbo)
+        gl.viewport(0, 0, ow, oh)
+        bindProgram(programs.smaaWeights)
+        bindTex(0, fboSmaaEdges.tex, gl.getUniformLocation(programs.smaaWeights, 'uEdgesTex'))
+        bindTex(1, smaaAreaTex, gl.getUniformLocation(programs.smaaWeights, 'uAreaTex'))
+        bindTex(2, smaaSearchTex, gl.getUniformLocation(programs.smaaWeights, 'uSearchTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.smaaWeights, 'uTexSize'), ow, oh)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+        // 4c: Neighborhood Blending
+        gl.bindFramebuffer(gl.FRAMEBUFFER, outWrite.fbo)
+        gl.viewport(0, 0, ow, oh)
+        bindProgram(programs.smaaBlend)
+        bindTex(0, curTex, gl.getUniformLocation(programs.smaaBlend, 'uColorTex'))
+        bindTex(1, fboSmaaWeights.tex, gl.getUniformLocation(programs.smaaBlend, 'uBlendTex'))
+        gl.uniform2f(gl.getUniformLocation(programs.smaaBlend, 'uTexSize'), ow, oh)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        swapOut()
+      }
+    }
+
+    // --- Pass 5 (Final): 若未啟用補幀，直接輸出至螢幕；若啟用補幀，存入雙幀緩衝並更新光流／AI ---
+    if (interpEnabled && programs.copyResize && programs.interpFinal) {
+      const sizeChanged = !fboInterpCurr || fboInterpCurr.w !== ow || fboInterpCurr.h !== oh
+      if (sizeChanged) {
+        hasInterpPrev = false
+        hasWebglFlow = false
+        hasAiMid = false
+        hasAiFlow = false
+        prevSmallRgba = null
+      }
+      fboInterpPrev = ensureFbo(gl, fboInterpPrev, ow, oh, false)
+      fboInterpCurr = ensureFbo(gl, fboInterpCurr, ow, oh, false)
+      if (fboInterpPrev && fboInterpCurr) {
+        // 交換歷史雙幀指標，將最新超分結果寫入 fboInterpCurr
+        const tmpFbo = fboInterpPrev
+        fboInterpPrev = fboInterpCurr
+        fboInterpCurr = tmpFbo
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboInterpCurr.fbo)
+        gl.viewport(0, 0, ow, oh)
+        bindProgram(programs.copyResize)
+        bindTex(0, curTex, gl.getUniformLocation(programs.copyResize, 'uTex'))
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+        if (!sizeChanged) {
+          hasInterpPrev = true
+        }
+        hasAiMid = false
+        hasAiFlow = false
+
+        const effMode = fpsCtrl.getEffectiveMode()
+        const flowW = 160
+        const flowH = Math.max(64, Math.round((flowW * oh) / Math.max(1, ow)))
+        const flowSizeChanged = !fboFlowCurr || fboFlowCurr.w !== flowW || fboFlowCurr.h !== flowH
+        fboFlowPrev = ensureFbo(gl, fboFlowPrev, flowW, flowH, false)
+        fboFlowCurr = ensureFbo(gl, fboFlowCurr, flowW, flowH, false)
+
+        if (fboFlowPrev && fboFlowCurr) {
+          const tmpFlow = fboFlowPrev
+          fboFlowPrev = fboFlowCurr
+          fboFlowCurr = tmpFlow
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fboFlowCurr.fbo)
+          gl.viewport(0, 0, flowW, flowH)
+          bindProgram(programs.copyResize)
+          bindTex(0, fboInterpCurr.tex, gl.getUniformLocation(programs.copyResize, 'uTex'))
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+          // 場景切換與靜止畫面偵測（僅在開啟保護時讀一次 160×90 縮圖）
+          if (state.interp.sceneCutGuard) {
+            const thumbBuf = new Uint8Array(flowW * flowH * 4)
+            gl.readPixels(0, 0, flowW, flowH, gl.RGBA, gl.UNSIGNED_BYTE, thumbBuf)
+            fpsCtrl.analyzeFramePair(thumbBuf, flowW, flowH, true)
+          } else {
+            fpsCtrl.analyzeFramePair(new Uint8Array(0), 0, 0, false)
+          }
+
+          const bypassReason = fpsCtrl.evaluateBypass(state.interp, video)
+
+          // 純 WebGL2 光流計算（webgl_flow 模式，或作為 AI 模式的細節參考與即時退回備援）
+          if (
+            !bypassReason &&
+            hasInterpPrev &&
+            !flowSizeChanged &&
+            (effMode === 'webgl_flow' || isAiInterpMode(effMode)) &&
+            programs.webglFlow &&
+            programs.flowSmooth
+          ) {
+            const tFlowStart = performance.now()
+            fboFlowRaw = ensureFbo(gl, fboFlowRaw, flowW, flowH, false)
+            fboFlowSmooth = ensureFbo(gl, fboFlowSmooth, flowW, flowH, false)
+            if (fboFlowRaw && fboFlowSmooth) {
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fboFlowRaw.fbo)
+              gl.viewport(0, 0, flowW, flowH)
+              bindProgram(programs.webglFlow)
+              bindTex(0, fboFlowPrev.tex, gl.getUniformLocation(programs.webglFlow, 'uPrevTex'))
+              bindTex(1, fboFlowCurr.tex, gl.getUniformLocation(programs.webglFlow, 'uCurrTex'))
+              gl.uniform2f(gl.getUniformLocation(programs.webglFlow, 'uTexSize'), flowW, flowH)
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fboFlowSmooth.fbo)
+              gl.viewport(0, 0, flowW, flowH)
+              bindProgram(programs.flowSmooth)
+              bindTex(0, fboFlowRaw.tex, gl.getUniformLocation(programs.flowSmooth, 'uFlowTex'))
+              gl.uniform2f(gl.getUniformLocation(programs.flowSmooth, 'uTexSize'), flowW, flowH)
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+              hasWebglFlow = true
+
+              if (effMode === 'webgl_flow') {
+                fpsCtrl.reportPerf(performance.now() - tFlowStart, state.interp.autoDegrade, nowMs)
+              }
+            }
+          } else {
+            hasWebglFlow = false
+          }
+
+          // 原生 DirectML AI 光流／RIFE 推論（非同步送出，不阻塞瀏覽器主執行緒）
+          if (!bypassReason && isAiInterpMode(effMode) && window.api?.fps) {
+            const { w: aiW, h: aiH } = getAiInferSize(effMode, ow, oh)
+            fboAiDown = ensureFbo(gl, fboAiDown, aiW, aiH, false)
+            if (fboAiDown) {
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fboAiDown.fbo)
+              gl.viewport(0, 0, aiW, aiH)
+              bindProgram(programs.copyResize)
+              bindTex(0, fboInterpCurr.tex, gl.getUniformLocation(programs.copyResize, 'uTex'))
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+              const currRgba = new Uint8Array(aiW * aiH * 4)
+              gl.readPixels(0, 0, aiW, aiH, gl.RGBA, gl.UNSIGNED_BYTE, currRgba)
+
+              if (
+                prevSmallRgba &&
+                prevSmallW === aiW &&
+                prevSmallH === aiH &&
+                !aiInFlight
+              ) {
+                const seq = ++aiSeq
+                aiInFlight = true
+                const reqPrev = prevSmallRgba
+                const reqCurr = currRgba
+                void window.api.fps
+                  .infer({
+                    seq,
+                    width: aiW,
+                    height: aiH,
+                    timestep: 0.5,
+                    prevRgba: reqPrev,
+                    currRgba: reqCurr
+                  })
+                  .then((res) => {
+                    aiInFlight = false
+                    if (destroyed || !gl) return
+                    if (!res.ok) {
+                      if (res.error !== 'dropped') {
+                        fpsCtrl.fallbackFromAi()
+                        if (!aiErrorNotified) {
+                          aiErrorNotified = true
+                          opts.onNotice?.(
+                            `AI 補幀暫時無法使用（${res.error ?? '推論失敗'}），已自動切換為 WebGL2 光流`
+                          )
+                        }
+                        updateOverlays()
+                      }
+                      return
+                    }
+                    aiErrorNotified = false
+                    fpsCtrl.reportPerf(res.ms, state.interp.autoDegrade, performance.now())
+                    if (seq !== aiSeq || !res.rgba) return
+
+                    if (res.kind === 'flow' && aiFlowTex) {
+                      gl.bindTexture(gl.TEXTURE_2D, aiFlowTex)
+                      gl.texImage2D(
+                        gl.TEXTURE_2D,
+                        0,
+                        gl.RGBA,
+                        res.width,
+                        res.height,
+                        0,
+                        gl.RGBA,
+                        gl.UNSIGNED_BYTE,
+                        res.rgba
+                      )
+                      aiFlowMaxDispX = Math.max(8, Math.ceil(res.width / 64) * 64 * 0.125) / res.width
+                      aiFlowMaxDispY = Math.max(8, Math.ceil(res.height / 64) * 64 * 0.125) / res.height
+                      hasAiFlow = true
+                      hasAiMid = false
+                    } else if (res.kind === 'rgb' && aiMidTex) {
+                      gl.bindTexture(gl.TEXTURE_2D, aiMidTex)
+                      gl.texImage2D(
+                        gl.TEXTURE_2D,
+                        0,
+                        gl.RGBA,
+                        res.width,
+                        res.height,
+                        0,
+                        gl.RGBA,
+                        gl.UNSIGNED_BYTE,
+                        res.rgba
+                      )
+                      hasAiMid = true
+                      hasAiFlow = false
+                    }
+                  })
+                  .catch(() => {
+                    aiInFlight = false
+                  })
+              }
+
+              prevSmallRgba = currRgba
+              prevSmallW = aiW
+              prevSmallH = aiH
+            }
+          }
+        }
+
+        compositeDisplayFrame(nowMs, true)
+      }
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.viewport(0, 0, ow, oh)
+      bindProgram(programs.final)
+      bindTex(0, curTex, gl.getUniformLocation(programs.final, 'uEnhancedTex'))
+      bindTex(1, srcTex, gl.getUniformLocation(programs.final, 'uOriginalTex'))
+      gl.uniform1i(gl.getUniformLocation(programs.final, 'uDither'), p.dither ? 1 : 0)
+      gl.uniform1i(gl.getUniformLocation(programs.final, 'uAbCompare'), state.abCompare ? 1 : 0)
+      gl.uniform1f(gl.getUniformLocation(programs.final, 'uAbPos'), state.abPosition)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      recordPresentedFrame(nowMs)
+    }
+
+    if (canvas.style.display !== 'block') {
+      canvas.style.display = 'block'
+    }
+    if (video.style.opacity !== '0') {
+      video.style.opacity = '0'
+    }
+    updateOverlays()
+  }
+
+  /** 在螢幕更新率（60 / 120 / 144Hz）執行的輕量補幀合成 Pass */
+  function compositeDisplayFrame(nowMs: number, forcePresent = false): void {
+    if (destroyed || corsBlocked || !gl || !programs.interpFinal || !srcTex) return
+    if (!fboInterpCurr || !fboInterpPrev) return
+    if (!forcePresent && !fpsCtrl.shouldPresentDisplay(nowMs, state.interp.target)) return
+
+    const ow = canvas.width
+    const oh = canvas.height
+    const p = state.params
+    const bypass = fpsCtrl.evaluateBypass(state.interp, video)
+    const effMode = fpsCtrl.getEffectiveMode()
+    const alpha = fpsCtrl.computeAlpha(nowMs, video.playbackRate)
+
+    let interpKind = 0
+    let flowTex: WebGLTexture = fboFlowSmooth?.tex ?? srcTex
+    let flowDispX = fboFlowSmooth ? 8 / fboFlowSmooth.w : 0.05
+    let flowDispY = fboFlowSmooth ? 8 / fboFlowSmooth.h : 0.05
+
+    if (!bypass && hasInterpPrev) {
+      if (effMode === 'smooth') {
+        interpKind = 1
+      } else if (isAiInterpMode(effMode)) {
+        if (hasAiFlow && aiFlowTex) {
+          interpKind = 2
+          flowTex = aiFlowTex
+          flowDispX = aiFlowMaxDispX
+          flowDispY = aiFlowMaxDispY
+        } else if (hasAiMid && aiMidTex) {
+          interpKind = 3
+        } else if (hasWebglFlow && fboFlowSmooth) {
+          interpKind = 2
+        } else {
+          interpKind = 1
+        }
+      } else if (effMode === 'webgl_flow') {
+        interpKind = hasWebglFlow && fboFlowSmooth ? 2 : 1
+      }
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, ow, oh)
+    bindProgram(programs.interpFinal)
+    bindTex(0, fboInterpPrev.tex, gl.getUniformLocation(programs.interpFinal, 'uPrevTex'))
+    bindTex(1, fboInterpCurr.tex, gl.getUniformLocation(programs.interpFinal, 'uCurrTex'))
+    bindTex(2, srcTex, gl.getUniformLocation(programs.interpFinal, 'uOriginalTex'))
+    bindTex(3, flowTex, gl.getUniformLocation(programs.interpFinal, 'uFlowTex'))
+    bindTex(4, aiMidTex ?? fboInterpCurr.tex, gl.getUniformLocation(programs.interpFinal, 'uAiMidTex'))
+    gl.uniform2f(gl.getUniformLocation(programs.interpFinal, 'uFlowMaxDisp'), flowDispX, flowDispY)
+    gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uInterpKind'), interpKind)
+    gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uAlpha'), alpha)
+    gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uDither'), p.dither ? 1 : 0)
+    gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uAbCompare'), state.abCompare ? 1 : 0)
+    gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uAbPos'), state.abPosition)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    recordPresentedFrame(nowMs)
+  }
+
+  let rvfcId: number | null = null
+  let rafId: number | null = null
+  let displayRafId: number | null = null
+  let running = false
+
+  function stopLoop(): void {
+    running = false
+    resetFpsMeter()
+    if (rvfcId !== null && video.cancelVideoFrameCallback) {
+      video.cancelVideoFrameCallback(rvfcId)
+      rvfcId = null
+    }
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId)
+      rafId = null
+    }
+    if (displayRafId !== null) {
+      cancelAnimationFrame(displayRafId)
+      displayRafId = null
+    }
+  }
+
+  function scheduleDisplayRaf(): void {
+    if (!running || destroyed || corsBlocked || state.interp.mode === 'off' || isRtxPassthrough(state.params)) {
+      displayRafId = null
+      return
+    }
+    displayRafId = requestAnimationFrame((nowMs) => {
+      displayRafId = null
+      if (!running || destroyed) return
+      fpsCtrl.onDisplayRaf(nowMs)
+      if (!video.paused && !video.ended && hasInterpPrev) {
+        compositeDisplayFrame(nowMs, false)
+      }
+      scheduleDisplayRaf()
+    })
+  }
+
+  function scheduleNext(): void {
+    if (!running || destroyed || corsBlocked || !isWebglActive(state.params, state.interp)) return
+    if (video.requestVideoFrameCallback) {
+      rvfcId = video.requestVideoFrameCallback((_now, meta) => {
+        rvfcId = null
+        renderFrame(meta)
+        scheduleNext()
+      })
+    } else {
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        renderFrame()
+        scheduleNext()
+      })
+    }
+  }
+
+  function startLoop(): void {
+    if (running || destroyed || corsBlocked || !isWebglActive(state.params, state.interp)) return
+    running = true
+    renderFrame()
+    scheduleNext()
+    if (state.interp.mode !== 'off' && !isRtxPassthrough(state.params)) {
+      scheduleDisplayRaf()
+    }
+  }
+
+  function persistState(): void {
+    if (opts.live) {
+      // 直播頁手動調整補幀時，不覆蓋點播頁儲存的補幀模式
+      const saved = loadUpscaleState()
+      saveUpscaleState({ ...state, interp: saved.interp })
+    } else {
+      saveUpscaleState(state)
+    }
+  }
+
+  function applyAndNotify(): void {
+    persistState()
+    opts.onStateChange?.({ ...state, params: { ...state.params }, interp: { ...state.interp } })
+
+    if (isRtxPassthrough(state.params) || !isWebglActive(state.params, state.interp)) {
+      stopLoop()
+      hasPrevFrame = false
+      hasInterpPrev = false
+      hasWebglFlow = false
+      hasAiMid = false
+      hasAiFlow = false
+      prevSmallRgba = null
+      fpsCtrl.resetStream()
+      canvas.style.display = 'none'
+      video.style.opacity = ''
+      updateOverlays()
+      return
+    }
+    if (corsBlocked) {
+      canvas.style.display = 'none'
+      video.style.opacity = ''
+      updateOverlays()
+      opts.onCorsBlocked?.()
+      return
+    }
+    if (!initGL()) {
+      canvas.style.display = 'none'
+      video.style.opacity = ''
+      updateOverlays()
+      return
+    }
+    updateOverlays()
+    if (!running) {
+      startLoop()
+    } else {
+      if (state.interp.mode !== 'off' && displayRafId === null) {
+        scheduleDisplayRaf()
+      } else if (state.interp.mode === 'off' && displayRafId !== null) {
+        cancelAnimationFrame(displayRafId)
+        displayRafId = null
+      }
+      renderFrame()
+    }
+  }
+
+  const onResize = (): void => {
+    if (isWebglActive(state.params, state.interp) && !corsBlocked && !destroyed) renderFrame()
+  }
+  const onSeekedOrLoaded = (): void => {
+    hasPrevFrame = false
+    hasInterpPrev = false
+    hasWebglFlow = false
+    hasAiMid = false
+    hasAiFlow = false
+    prevSmallRgba = null
+    fpsCtrl.resetStream()
+    if (isWebglActive(state.params, state.interp) && !corsBlocked && !destroyed) renderFrame()
+  }
+
+  const ro = new ResizeObserver(onResize)
+  if (parent) ro.observe(parent)
+  ro.observe(video)
+  video.addEventListener('loadeddata', onSeekedOrLoaded)
+  video.addEventListener('seeked', onSeekedOrLoaded)
+  video.addEventListener('resize', onSeekedOrLoaded)
+
+  function setPreset(id: Exclude<UpscalePresetId, 'custom'>): void {
+    if (destroyed) return
+    const preset = getPreset(id) ?? UPSCALE_PRESETS[0]
+    let nextInterp = state.interp
+    if (preset.params.scaler === 'rtx_vsr' && state.interp.mode !== 'off') {
+      nextInterp = { ...state.interp, mode: 'off' }
+      fpsCtrl.setRequestedMode('off')
+      opts.onNotice?.('已啟用 RTX VSR 硬體直通，動態補幀已自動關閉（兩者互斥）')
+    }
+    state = { ...state, presetId: preset.id, params: { ...preset.params }, interp: nextInterp }
+    applyAndNotify()
+  }
+
+  function updateParams(patch: Partial<UpscaleParams>): void {
+    if (destroyed) return
+    const nextParams = { ...state.params, ...patch }
+    // 切換成 RTX VSR 硬體直通時，停用 A/B 分屏與動態補幀避免互斥
+    const isRtx = nextParams.scaler === 'rtx_vsr'
+    const nextAb = isRtx ? false : state.abCompare
+    let nextInterp = state.interp
+    if (isRtx && state.interp.mode !== 'off') {
+      nextInterp = { ...state.interp, mode: 'off' }
+      fpsCtrl.setRequestedMode('off')
+      opts.onNotice?.('已啟用 RTX VSR 硬體直通，動態補幀已自動關閉（兩者互斥）')
+    }
+    state = {
+      ...state,
+      presetId: isRtx ? 'rtx' : 'custom',
+      params: nextParams,
+      interp: nextInterp,
+      abCompare: nextAb
+    }
+    applyAndNotify()
+  }
+
+  function updateInterp(patch: Partial<FpsInterpParams>): void {
+    if (destroyed) return
+    const nextInterp: FpsInterpParams = { ...state.interp, ...patch }
+    let nextParams = state.params
+    let nextPreset = state.presetId
+    if (nextInterp.mode !== 'off' && isRtxPassthrough(state.params)) {
+      nextParams = { ...state.params, scaler: 'none' }
+      nextPreset = 'custom'
+      opts.onNotice?.('已啟用動態補幀，已自動退出 RTX VSR 硬體直通模式')
+    }
+    if (patch.mode !== undefined) {
+      aiErrorNotified = false
+      fpsCtrl.setRequestedMode(nextInterp.mode)
+    }
+    state = {
+      ...state,
+      presetId: nextPreset,
+      params: nextParams,
+      interp: nextInterp
+    }
+    applyAndNotify()
+  }
+
+  function setAbCompare(enabled: boolean): void {
+    if (destroyed || isRtxPassthrough(state.params)) return
+    state = { ...state, abCompare: enabled }
+    persistState()
+    opts.onStateChange?.({ ...state, params: { ...state.params }, interp: { ...state.interp } })
+    updateOverlays()
+    if (isWebglActive(state.params, state.interp) && !corsBlocked) renderFrame()
+  }
+
+  function setAbPosition(pos: number): void {
+    if (destroyed) return
+    state = { ...state, abPosition: Math.min(0.95, Math.max(0.05, pos)) }
+    persistState()
+    updateOverlays()
+    if (isWebglActive(state.params, state.interp) && !corsBlocked) renderFrame()
+  }
+
+  function resetUpscale(): void {
+    state = {
+      ...state,
+      presetId: 'off',
+      params: { ...OFF_PARAMS },
+      abCompare: false,
+      abPosition: 0.5
+    }
+    applyAndNotify()
+  }
+
+  function resetInterp(): void {
+    fpsCtrl.setRequestedMode('off')
+    state = {
+      ...state,
+      interp: { ...DEFAULT_FPS_INTERP }
+    }
+    applyAndNotify()
+  }
+
+  function reset(): void {
+    fpsCtrl.setRequestedMode('off')
+    state = {
+      presetId: 'off',
+      params: { ...OFF_PARAMS },
+      interp: { ...DEFAULT_FPS_INTERP },
+      abCompare: false,
+      abPosition: 0.5
+    }
+    applyAndNotify()
+  }
+
+  if (isRtxPassthrough(state.params)) {
+    updateOverlays()
+  } else if (isWebglActive(state.params, state.interp)) {
+    updateOverlays()
+    if (video.readyState >= 2) startLoop()
+    else {
+      video.addEventListener(
+        'canplay',
+        () => {
+          if (isWebglActive(state.params, state.interp) && !destroyed) startLoop()
+        },
+        { once: true }
+      )
+    }
+  }
+
+  return {
+    getState: () => ({ ...state, params: { ...state.params }, interp: { ...state.interp } }),
+    setPreset,
+    updateParams,
+    updateInterp,
+    getFpsStats: () => fpsCtrl.getStats(state.interp, video),
+    setAbCompare,
+    setAbPosition,
+    resetUpscale,
+    resetInterp,
+    reset,
+    destroy: () => {
+      destroyed = true
+      stopLoop()
+      ro.disconnect()
+      splitLine.removeEventListener('pointerdown', onSplitPointerDown)
+      window.removeEventListener('pointermove', onSplitPointerMove)
+      window.removeEventListener('pointerup', onSplitPointerUp)
+      video.removeEventListener('loadeddata', onSeekedOrLoaded)
+      video.removeEventListener('seeked', onSeekedOrLoaded)
+      video.removeEventListener('resize', onSeekedOrLoaded)
+      if (gl) {
+        for (const prog of Object.values(programs)) {
+          if (prog) gl.deleteProgram(prog)
+        }
+        if (fsrcnnxCompiled) {
+          for (const c of fsrcnnxCompiled) gl.deleteProgram(c.prog)
+          fsrcnnxCompiled = null
+        }
+        if (anime4kCompiled) {
+          for (const c of anime4kCompiled) gl.deleteProgram(c.prog)
+          anime4kCompiled = null
+        }
+        for (const f of cnnFbos.values()) destroyFbo(gl, f)
+        cnnFbos.clear()
+        destroyFbo(gl, fboSrcPing)
+        destroyFbo(gl, fboTempCurr)
+        destroyFbo(gl, fboTempPrev)
+        destroyFbo(gl, fboLuma)
+        destroyFbo(gl, fboHiLuma)
+        destroyFbo(gl, fboOutA)
+        destroyFbo(gl, fboOutB)
+        destroyFbo(gl, fboLowA)
+        destroyFbo(gl, fboLowB)
+        destroyFbo(gl, fboSmaaEdges)
+        destroyFbo(gl, fboSmaaWeights)
+        destroyFbo(gl, fboInterpPrev)
+        destroyFbo(gl, fboInterpCurr)
+        destroyFbo(gl, fboFlowPrev)
+        destroyFbo(gl, fboFlowCurr)
+        destroyFbo(gl, fboFlowRaw)
+        destroyFbo(gl, fboFlowSmooth)
+        destroyFbo(gl, fboAiDown)
+        if (srcTex) gl.deleteTexture(srcTex)
+        if (aiMidTex) gl.deleteTexture(aiMidTex)
+        if (aiFlowTex) gl.deleteTexture(aiFlowTex)
+        if (smaaAreaTex) gl.deleteTexture(smaaAreaTex)
+        if (smaaSearchTex) gl.deleteTexture(smaaSearchTex)
+        if (posBuf) gl.deleteBuffer(posBuf)
+        if (uvBuf) gl.deleteBuffer(uvBuf)
+        if (vao) gl.deleteVertexArray(vao)
+        gl = null
+      }
+      canvas.remove()
+      splitLayer.remove()
+      badgeBar.remove()
+      video.style.opacity = ''
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "tvbox-desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "TVBox Desktop - 純白極簡的 Windows 影視聚合用戶端",
   "main": "./out/main/index.js",
   "license": "MIT",
@@ -22,6 +22,8 @@
     "cheerio": "^1.2.0",
     "hls.js": "^1.7.3",
     "iconv-lite": "^0.7.3",
+    "onnxruntime-node": "^1.31.1",
+    "opencc-js": "^1.4.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^7.18.4",

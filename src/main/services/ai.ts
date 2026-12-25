@@ -1,5 +1,6 @@
 import type { AiFrame, AiSummaryInput, AiSummaryResult } from '@shared/types'
 import { getSettings } from './settings'
+import { toTraditional } from './zhConvert'
 
 /**
  * 用 DeepSeek 給「當前這一集」寫一段劇情總結。兩條路：
@@ -228,7 +229,7 @@ async function callDeepSeek(cfg: Config, opts: CallOptions): Promise<AiSummaryRe
   }
 
   return {
-    text,
+    text: toTraditional(text),
     model: cfg.model,
     ms: Date.now() - startedAt,
     usage: json.usage

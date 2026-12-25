@@ -353,6 +353,7 @@ export interface AppSettings {
   timeout: number
   userAgent: string
   accent: string
+  theme: 'light' | 'dark'
   density: 'comfortable' | 'compact'
   sidebarCollapsed: boolean
   /** 搜尋結果裡隱藏「解說 / 速看 / 混剪」這類二創內容 */
@@ -527,4 +528,114 @@ export interface HomeSection {
   items: Vod[]
   /** 有值表示這一條沒拉起來，介面上只讓這一行自己提示，不影響其它行 */
   error?: string
+}
+
+/* ---------- 動態補 FPS（AI DirectML / WebGL2 光流補幀） ---------- */
+
+export type FpsInterpMode = 'off' | 'smooth' | 'webgl_flow' | 'ai_low' | 'ai_high'
+
+export type FpsTargetMode = 'auto' | '60' | '120' | '2x'
+
+export interface FpsModelStatus {
+  /** 本機是否已有可用的 .onnx 模型檔 */
+  ready: boolean
+  /** 是否正在下載模型 */
+  downloading: boolean
+  /** 下載進度 0..100 */
+  progress: number
+  downloadedBytes: number
+  totalBytes: number
+  modelName: string
+  modelPath: string
+  /** 推論裝置狀態：dml = Windows DirectML GPU、cpu = CPU 退回、none = 未載入 */
+  provider: 'dml' | 'cpu' | 'none'
+  error?: string
+}
+
+export interface FpsInferRequest {
+  /** 請求流水號，用來丟棄過期的舊幀結果 */
+  seq: number
+  width: number
+  height: number
+  /** 目標插值時間點（預設 0.5） */
+  timestep: number
+  /** 兩幀縮小後的 RGBA 像素（長度各為 width * height * 4） */
+  prevRgba: Uint8Array
+  currRgba: Uint8Array
+}
+
+export interface FpsInferResult {
+  seq: number
+  ok: boolean
+  /** rgb = 3 通道中間幀 RGBA8 緩衝；flow = 4 通道雙向光流 RGBA8（編碼在 [0..255]） */
+  kind: 'rgb' | 'flow'
+  width: number
+  height: number
+  /** 輸出 RGBA8 像素（長度為 width * height * 4），可直接 texSubImage2D 上傳 WebGL2 */
+  rgba?: Uint8Array
+  /** 本次推論耗時（ms） */
+  ms: number
+  provider: 'dml' | 'cpu' | 'none'
+  error?: string
+}
+
+/* ---------- 字幕系統（即時 OCR 硬字幕轉繁 ＋ 外掛字幕） ---------- */
+
+export type SubZhMode = 'twp' | 'tw' | 'raw'
+export type SubBilingualMode = 'zh_only' | 'zh_hide_en' | 'bilingual'
+export type SubOcrEnginePref = 'paddle' | 'winocr'
+
+export interface OcrModelStatus {
+  /** PaddleOCR v4（det + rec + keys）是否都已就緒 */
+  ready: boolean
+  downloading: boolean
+  progress: number
+  downloadedBytes: number
+  totalBytes: number
+  /** 目前活躍引擎：paddle_dml / paddle_cpu / winocr / none */
+  activeEngine: 'paddle_dml' | 'paddle_cpu' | 'winocr' | 'none'
+  modelDir: string
+  error?: string
+}
+
+export interface OcrLineBox {
+  /** 轉換後的顯示文字 */
+  text: string
+  /** 原始辨識文字 */
+  rawText: string
+  /** 信心度 0..1 */
+  score: number
+  /** 正規化座標（相對於送入的掃描區 0..1） */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** 是否包含中文字元 */
+  hasCjk: boolean
+  /** 該行是否位於近似純黑底（黑邊），供智慧遮罩決定純黑或柔邊毛玻璃 */
+  onBlackBar: boolean
+}
+
+export interface OcrRecognizeRequest {
+  seq: number
+  width: number
+  height: number
+  rgba: Uint8Array
+  zhMode: SubZhMode
+  /** 偏好的引擎：paddle（若未下載自動退回 winocr）或 winocr */
+  engine: SubOcrEnginePref
+}
+
+export interface OcrRecognizeResult {
+  seq: number
+  ok: boolean
+  engine: 'paddle_dml' | 'paddle_cpu' | 'winocr' | 'none'
+  lines: OcrLineBox[]
+  ms: number
+  error?: string
+}
+
+export interface LocalSubtitleFile {
+  name: string
+  content: string
 }

@@ -88,13 +88,57 @@ const REFERER_RULES: Array<{ re: RegExp; referer: string; origin: string }> = [
   }
 ]
 
-/** 命中平台規則時返回要補的頭部；https 才補 Origin（http 下實測不需要，多補反而可能被拒） */
+/** 瀏覽器嗅探動態登記的 CDN 網域防盜鏈標頭（30 分鐘有效） */
+const dynamicHeaders = new Map<
+  string,
+  { referer: string; origin: string; userAgent?: string; expiresAt: number }
+>()
+
+export function registerSniffedHeaders(
+  streamUrl: string,
+  referer?: string,
+  userAgent?: string
+): void {
+  if (!referer) return
+  try {
+    const streamHost = new URL(streamUrl).host.toLowerCase()
+    const refOrigin = new URL(referer).origin
+    dynamicHeaders.set(streamHost, {
+      referer,
+      origin: refOrigin,
+      userAgent,
+      expiresAt: Date.now() + 30 * 60_000
+    })
+  } catch {
+    /* 無效 URL 忽略 */
+  }
+}
+
+/** 命中平台規則或動態嗅探規則時返回要補的頭部；https 才補 Origin */
 export function headersFor(url: string): Record<string, string> | null {
   const rule = REFERER_RULES.find((r) => r.re.test(url))
-  if (!rule) return null
-  const headers: Record<string, string> = { Referer: rule.referer }
-  if (url.startsWith('https:')) headers.Origin = rule.origin
-  return headers
+  if (rule) {
+    const headers: Record<string, string> = { Referer: rule.referer }
+    if (url.startsWith('https:')) headers.Origin = rule.origin
+    return headers
+  }
+  try {
+    const host = new URL(url).host.toLowerCase()
+    const dyn = dynamicHeaders.get(host)
+    if (dyn) {
+      if (Date.now() > dyn.expiresAt) {
+        dynamicHeaders.delete(host)
+        return null
+      }
+      const headers: Record<string, string> = { Referer: dyn.referer }
+      if (url.startsWith('https:')) headers.Origin = dyn.origin
+      if (dyn.userAgent) headers['User-Agent'] = dyn.userAgent
+      return headers
+    }
+  } catch {
+    /* 忽略 */
+  }
+  return null
 }
 
 /* ---------- 虎牙 ---------- */

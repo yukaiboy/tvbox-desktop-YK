@@ -89,6 +89,15 @@ export async function setSiteOrder(key: string, order: number): Promise<void> {
   await writeOverrides(map)
 }
 
+/** 批次寫入站點優先順序（索引 0 為最高優先） */
+export async function setSitesOrder(orderedKeys: string[]): Promise<void> {
+  const map = await readOverrides()
+  orderedKeys.forEach((key, idx) => {
+    map[key] = { ...(map[key] ?? {}), order: idx }
+  })
+  await writeOverrides(map)
+}
+
 /** 合併全域性 headers 規則與站點自身請求頭 */
 export async function resolveHeader(site: Site, url: string): Promise<Record<string, string>> {
   const sources = await listSources()

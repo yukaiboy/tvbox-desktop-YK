@@ -243,9 +243,19 @@ export function mergeResults(
     }
   }
 
+  const siteRank = new Map<string, number>()
+  useApp.getState().sites.forEach((s, i) => siteRank.set(s.key, i))
+
   const merged: MergedVod[] = []
   for (const bucket of groups.values()) {
     const bySite = collapseBySite(bucket)
+    // 同名影片有多個片源時，依使用者設定的「影視源優先順序」挑選預設代表片源
+    bySite.sort((a, b) => {
+      const ra = siteRank.get(a.siteKey) ?? Number.MAX_SAFE_INTEGER
+      const rb = siteRank.get(b.siteKey) ?? Number.MAX_SAFE_INTEGER
+      if (ra !== rb) return ra - rb
+      return scoreCandidate(b) - scoreCandidate(a)
+    })
     const [best, ...rest] = bySite
     merged.push({ ...best, allSiteKeys: bySite.map((v) => v.siteKey), alternatives: rest })
   }
@@ -398,6 +408,7 @@ interface AppState {
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>
   setSiteEnabled: (key: string, enabled: boolean) => Promise<void>
   setSitesEnabled: (keys: string[], enabled: boolean) => Promise<void>
+  setSitesOrder: (keys: string[]) => Promise<void>
   runSearch: (wd: string, sites?: string[]) => Promise<void>
   clearSearch: () => void
   loadDetail: (siteKey: string, vodId: string) => Promise<VodDetail>
@@ -558,6 +569,20 @@ export const useApp = create<AppState>((set, get) => ({
       sites: s.sites.map((x) => (set0.has(x.key) ? { ...x, enabled } : x)),
       ...staleCatalog()
     }))
+  },
+
+  async setSitesOrder(keys) {
+    const rank = new Map<string, number>()
+    keys.forEach((k, i) => rank.set(k, i))
+    set((s) => ({
+      sites: [...s.sites].sort(
+        (a, b) =>
+          (rank.get(a.key) ?? Number.MAX_SAFE_INTEGER) -
+          (rank.get(b.key) ?? Number.MAX_SAFE_INTEGER)
+      ),
+      ...staleCatalog()
+    }))
+    await window.api.sites.setOrder(keys)
   },
 
   async runSearch(wd, sites) {
@@ -811,7 +836,7 @@ export const useApp = create<AppState>((set, get) => ({
   }
 }))
 
-/** 把設定裡的強調色與密度寫到根節點，CSS 變數驅動全域性 */
+/** 把設定裡的強調色、明暗主題與密度寫到根節點，CSS 變數驅動全域性 */
 function applyTheme(settings: AppSettings): void {
   const root = document.documentElement
   if (settings.accent) {
@@ -819,6 +844,7 @@ function applyTheme(settings: AppSettings): void {
     root.style.setProperty('--accent-hover', shade(settings.accent, -12))
   }
   root.dataset.density = settings.density
+  root.dataset.theme = settings.theme === 'dark' ? 'dark' : 'light'
 }
 
 /** 簡單調暗/調亮 hex 顏色 */

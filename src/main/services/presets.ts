@@ -7,6 +7,7 @@ import { readStore, writeStore } from './store'
 
 /** 記住「內建訂閱已經送過了」，避免使用者刪光後重新啟動又冒出來 */
 const BUNDLED_FLAG = 'bundled-sources'
+const BUNDLED_4KVM_FLAG = 'bundled-4kvm-v1'
 
 /**
  * 內建推薦訂閱。
@@ -110,7 +111,41 @@ const PUBLIC_CMS: SourcePreset = {
   }
 }
 
-export const SOURCE_PRESETS: SourcePreset[] = [PUBLIC_CMS]
+const FOUR_KVM_WEB: SourcePreset = {
+  id: '4kvm-web',
+  name: '4K 影視（4kvm.net · 瀏覽器嗅探）',
+  desc: '4K 高畫質影視網頁源（電影／電視劇／動漫），透過內建背景瀏覽器嗅探自動取得播放串流。',
+  siteCount: 1,
+  liveCount: 0,
+  config: {
+    format: 'tvbox-desktop/1',
+    name: '4K 影視（4kvm.net · 瀏覽器嗅探）',
+    note: '4kvm.net 網頁規則源，播放時由內建瀏覽器串流嗅探自動取得真實串流網址。',
+    sites: [
+      {
+        key: '4kvm',
+        name: '4K影視 (4kvm)',
+        type: 1,
+        api: 'https://www.4kvm.net/search?q={wd}',
+        searchable: 1,
+        rules: {
+          search: 'https://www.4kvm.net/search?q={wd}',
+          list: 'div.group.relative',
+          name: 'img&&alt||h3&&Text',
+          link: 'a[href*="/play/"]&&href',
+          pic: 'img&&data-src,src',
+          remarks: '.text-xs&&Text',
+          detailName: 'h1&&Text||meta[property="og:title"]&&content',
+          detailContent: 'meta[name="description"]&&content',
+          playItem: 'a.episode-link'
+        }
+      }
+    ],
+    lives: []
+  }
+}
+
+export const SOURCE_PRESETS: SourcePreset[] = [PUBLIC_CMS, FOUR_KVM_WEB]
 
 export function listPresets(): SourcePresetInfo[] {
   return SOURCE_PRESETS.map(({ id, name, desc, siteCount, liveCount }) => ({
@@ -152,21 +187,38 @@ export async function addPreset(id: string): Promise<ConfigSource> {
  */
 export async function ensureBundledSources(): Promise<boolean> {
   if (SOURCE_PRESETS.length === 0) return false
-  if (await readStore<boolean>(BUNDLED_FLAG, false)) return false
-  const existing = await listSources()
-  if (existing.length) {
-    await writeStore(BUNDLED_FLAG, true)
-    return false
+  let addedAny = false
+
+  if (!(await readStore<boolean>(BUNDLED_FLAG, false))) {
+    const existing = await listSources()
+    if (existing.length) {
+      await writeStore(BUNDLED_FLAG, true)
+    } else {
+      try {
+        const source = await addPreset(PUBLIC_CMS.id)
+        await writeStore(BUNDLED_FLAG, true)
+        await syncSource(source.id)
+        addedAny = true
+      } catch (err) {
+        console.error('[presets] 首啟寫入內建訂閱失敗：', err)
+      }
+    }
   }
-  try {
-    const source = await addPreset(SOURCE_PRESETS[0].id)
-    await writeStore(BUNDLED_FLAG, true)
-    await syncSource(source.id)
-    return true
-  } catch (err) {
-    // 寫不進去就退回首啟引導頁，使用者仍然可以手動新增
-    console.error('[presets] 首啟寫入內建訂閱失敗：', err)
-    return false
+
+  // 為既有與全新使用者自動一次性加入 4kvm.net 推薦源（之後若手動刪除不會再重建）
+  if (!(await readStore<boolean>(BUNDLED_4KVM_FLAG, false))) {
+    try {
+      const source = await addPreset(FOUR_KVM_WEB.id)
+      await writeStore(BUNDLED_4KVM_FLAG, true)
+      await syncSource(source.id)
+      addedAny = true
+    } catch (err) {
+      // 若已存在同名預設源也記下旗標避免重複嘗試
+      await writeStore(BUNDLED_4KVM_FLAG, true)
+      console.error('[presets] 自動寫入 4kvm 訂閱失敗：', err)
+    }
   }
+
+  return addedAny
 }
 

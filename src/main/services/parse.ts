@@ -2,6 +2,7 @@ import type { ParseAttempt, ParseInfo, ParseItem, ParseResult, ParseStat, ParseT
 import { decodeResponse, parseLooseJson, request } from './http'
 import { listSources, getParsed } from './sources'
 import { readStore, writeStore } from './store'
+import { shouldSniffFirst, sniffStreamUrl } from './sniffer'
 
 /**
  * 解析介面（TVBox 裡的 parses）。
@@ -484,6 +485,8 @@ export interface ResolveOptions {
   flag?: string
   /** 使用者在介面上手動指定的一條解析（按名字或地址） */
   prefer?: string
+  /** 手動開啟可見瀏覽器嗅探視窗（供使用者手動點播放或處理驗證） */
+  sniffVisible?: boolean
 }
 
 /**
@@ -508,6 +511,38 @@ export async function resolvePlayUrl(
   const started = Date.now()
   const attempts: ParseAttempt[] = []
 
+  // 手動可見視窗嗅探，或針對已知 JS 動態站（如 4kvm.net）直接走內建瀏覽器嗅探
+  if (options.sniffVisible || shouldSniffFirst(url)) {
+    const sniffed = await sniffStreamUrl(url, { visible: Boolean(options.sniffVisible) })
+    attempts.push({
+      name: options.sniffVisible ? '手動瀏覽器嗅探' : '瀏覽器串流嗅探',
+      ok: sniffed.ok,
+      ms: sniffed.ms,
+      url: sniffed.url || undefined,
+      error: sniffed.error
+    })
+    if (sniffed.ok && sniffed.url) {
+      return {
+        ok: true,
+        url: sniffed.url,
+        direct: false,
+        parseName: options.sniffVisible ? '手動瀏覽器嗅探' : '瀏覽器串流嗅探',
+        ms: Date.now() - started,
+        attempts
+      }
+    }
+    if (options.sniffVisible) {
+      return {
+        ok: false,
+        url: '',
+        direct: false,
+        ms: Date.now() - started,
+        attempts,
+        error: sniffed.error ?? '未嗅探到影片串流'
+      }
+    }
+  }
+
   // 第一步：先自己把播放頁讀一遍。很多分享頁地址就明文寫在裡面。
   const direct = await tryDirect(url)
   attempts.push(direct)
@@ -519,17 +554,6 @@ export async function resolvePlayUrl(
       parseName: direct.name,
       ms: Date.now() - started,
       attempts
-    }
-  }
-
-  if (!list.length) {
-    return {
-      ok: false,
-      url: '',
-      direct: false,
-      ms: Date.now() - started,
-      attempts,
-      error: '這個地址是網頁而不是直連網址，播放頁裡也沒找到播放地址，而配置裡一條解析介面都沒有'
     }
   }
 
@@ -549,6 +573,28 @@ export async function resolvePlayUrl(
         url: attempt.url,
         direct: false,
         parseName: attempt.name,
+        ms: Date.now() - started,
+        attempts
+      }
+    }
+  }
+
+  // 最後備援：靜態解析與外部介面都沒換出地址時，自動退回背景瀏覽器串流嗅探
+  if (!shouldSniffFirst(url)) {
+    const sniffed = await sniffStreamUrl(url, { visible: false })
+    attempts.push({
+      name: '瀏覽器串流嗅探',
+      ok: sniffed.ok,
+      ms: sniffed.ms,
+      url: sniffed.url || undefined,
+      error: sniffed.error
+    })
+    if (sniffed.ok && sniffed.url) {
+      return {
+        ok: true,
+        url: sniffed.url,
+        direct: false,
+        parseName: '瀏覽器串流嗅探',
         ms: Date.now() - started,
         attempts
       }

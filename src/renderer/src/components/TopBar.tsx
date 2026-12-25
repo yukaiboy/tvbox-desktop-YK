@@ -7,11 +7,14 @@ export function TopBar(): JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   const info = useApp((s) => s.info)
+  const settings = useApp((s) => s.settings)
+  const updateSettings = useApp((s) => s.updateSettings)
   const syncAll = useApp((s) => s.syncAll)
   const syncing = useApp((s) => s.syncing)
 
   const [keyword, setKeyword] = useState('')
   const busy = Object.keys(syncing).length > 0
+  const isDark = settings?.theme === 'dark'
 
   // 從搜尋頁返回時把關鍵詞帶回輸入框
   useEffect(() => {
@@ -44,6 +47,15 @@ export function TopBar(): JSX.Element {
       </div>
 
       <div className="topbar-spacer" />
+
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => void updateSettings({ theme: isDark ? 'light' : 'dark' })}
+        title={isDark ? '切換為淺色主題' : '切換為深色主題'}
+      >
+        <Icon name={isDark ? 'sun' : 'moon'} size={14} /> {isDark ? '淺色' : '深色'}
+      </button>
 
       <button
         type="button"

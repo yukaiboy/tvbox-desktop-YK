@@ -1,5 +1,33 @@
 # 更新日誌
 
+## v1.0.0 — 繁體中文化與影片畫質優化
+
+基於原作者 `hgtuj5688/tvbox-desktop` 進行個人維護版（`yukaiboy/tvbox-desktop-YK`）升級，主要更新如下：
+
+### 影片畫質優化（內建播放器即時 WebGL 升頻）
+
+- 新增即時 WebGL 畫質增強引擎（`src/renderer/src/utils/upscaler.ts`），整合至共用的 ArtPlayer 建立函式，**點播播放頁與電視直播頁皆支援**：
+  - **關閉**：原生 `<video>` 畫面輸出，零額外開銷。
+  - **CAS 銳化**：AMD Contrast Adaptive Sharpening 對比度自適應銳化，改善模糊感並避免明顯白邊，適合真人影視。
+  - **FSR 1.0**：Sobel 亮度梯度邊緣導向平滑 + RCAS 自適應銳化與防環效應（anti-ringing），適合將低解析度真人影片放大至 1080p / 2K。
+  - **Anime4K**：線條推擠收細（Line Push）+ 暗線強化與輕量去噪，專為動漫／動畫線條優化。
+- 於播放器**控制列右側**與**設定面板**新增「畫質增強」切換選單，並透過 `localStorage`（`tvbox:upscale-mode`）記住使用者偏好（初次預設關閉）。
+- 優先採用 `requestVideoFrameCallback` 驅動更新，暫停時切換模式亦會立即重繪；自動依 `object-fit: contain` 對齊影片長寬比與置中偏移。
+- **CORS 安全降級**：不強制對所有來源加上 `crossOrigin="anonymous"`，在 `texImage2D` 捕獲 `SecurityError` 時自動關閉 WebGL 層、恢復原生畫面，並提示可改用外部播放器 PotPlayer，避免黑畫面。
+
+### 繁體中文化與台灣用語修整
+
+- 將專案內 76 個文字檔案全面轉換為繁體中文（台灣用語），包含介面文案、註解、文件、範例設定與測試腳本。
+- 修整異體字與中國大陸用語（如 `採集`、`平台`、`裡`、`腳本`、`回饋`、`建置`、`技術堆疊`、`拖曳`、`品質`、`即時`、`用戶端`、`範例`、`常數`、`並行`、`正規表達式`、`預設`、`自訂`、`設定檔`、`重新啟動` 等）。
+- 保留並擴充 [category.ts](src/main/services/category.ts)、[live.ts](src/main/services/live.ts)、[normalize.ts](src/renderer/src/utils/normalize.ts) 內對外部來源站比對的正規表達式為**簡繁雙寫**，確保仍能正確匹配簡體採集站與直播源。
+
+### 其他修正
+
+- **Windows 批次啟動檔修正**：在 `TVBox.cmd`、`TVBox-dev.cmd`、`TVBox-built.cmd` 開頭加入 `chcp 65001 >nul` 並統一為 UTF-8（無 BOM）+ CRLF 換行，解決繁體中文 Windows 預設 CP950 字碼頁執行時出現亂碼與指令錯誤的問題。
+- **首頁資訊與版本更新**：將專案版本號升至 `v1.0.0`，並於首頁說明區塊同步更新最新履歷內容。
+
+---
+
 ## v0.1.0 — 首個完整版本
 
 從零搭到 M4 收尾。以下按**功能面**歸納，設計取捨與實測數字寫在 [`功能框架.txt`](功能框架.txt)，用法寫在 [`README.md`](README.md)。

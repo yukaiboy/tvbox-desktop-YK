@@ -34,6 +34,8 @@ export type IconName =
   | 'monitor'
   | 'grid'
   | 'sparkle'
+  | 'sun'
+  | 'moon'
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: (
@@ -172,7 +174,14 @@ const PATHS: Record<IconName, JSX.Element> = {
       <path d="M11 3.2 12.8 8.7 18.3 10.5 12.8 12.3 11 17.8 9.2 12.3 3.7 10.5 9.2 8.7z" />
       <path d="M17.6 14.6 18.5 17.2 21.1 18.1 18.5 19 17.6 21.6 16.7 19 14.1 18.1 16.7 17.2z" />
     </>
-  )
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+    </>
+  ),
+  moon: <path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.5 8.5 0 1 0 10.7 10.7z" />
 }
 
 interface IconProps {

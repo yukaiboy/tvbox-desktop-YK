@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { AiSummary } from '@/components/AiSummary'
 import { Poster } from '@/components/Poster'
 import { Icon } from '@/components/icons'
-import { detailKey, findSourceGroup, useApp } from '@/store/useApp'
+import { detailKey, findSourceGroup, libraryKey, toFavoriteInput, useApp } from '@/store/useApp'
 import { createArt } from '@/utils/artplayer'
 import { isDirectMedia, isHls, pickPlayableLine } from '@/utils/media'
 
@@ -25,7 +25,13 @@ export function Player(): JSX.Element {
   const searchResults = useApp((s) => s.search.results)
   const runSearch = useApp((s) => s.runSearch)
   const recordHistory = useApp((s) => s.recordHistory)
+  const favorites = useApp((s) => s.favorites)
+  const toggleFavorite = useApp((s) => s.toggleFavorite)
   const filterCommentary = settings?.filterCommentary ?? true
+  const [favoriteBusy, setFavoriteBusy] = useState(false)
+  const favorited = favorites.some(
+    (f) => libraryKey(f.siteKey, f.vodId) === libraryKey(siteKey, vodId)
+  )
 
   const containerRef = useRef<HTMLDivElement>(null)
   const artRef = useRef<Artplayer | null>(null)
@@ -38,6 +44,11 @@ export function Player(): JSX.Element {
   const [resolving, setResolving] = useState(false)
   /** 這一次是靠哪條路換出的地址，或者為什麼沒換出來 */
   const [resolveNote, setResolveNote] = useState('')
+  /** 解析後的真實串流網址（供外部播放器使用） */
+  const [resolvedUrl, setResolvedUrl] = useState('')
+  /** 手動顯示嗅探視窗觸發器（遞增以重跑嗅探） */
+  const [manualSniffTick, setManualSniffTick] = useState(0)
+  const lastSniffUrlRef = useRef('')
 
   const detail = details[detailKey(siteKey, vodId)]
   const site = sites.find((s) => s.key === siteKey)
@@ -86,6 +97,7 @@ export function Player(): JSX.Element {
     setError('')
     setResolving(false)
     setResolveNote('')
+    setResolvedUrl('')
 
     let alive = true
     let art: Artplayer | null = null
@@ -114,6 +126,7 @@ export function Player(): JSX.Element {
     }
 
     const mount = (url: string): void => {
+      setResolvedUrl(url)
       art = createArt(el, { url, referer, accent: settings?.accent })
       artRef.current = art
       art.on('video:error', () => {
@@ -131,8 +144,9 @@ export function Player(): JSX.Element {
         return
       }
       setResolving(true)
+      const isManual = manualSniffTick > 0 && lastSniffUrlRef.current === raw
       try {
-        const r = await window.api.parse.resolve(raw)
+        const r = await window.api.parse.resolve(raw, { sniffVisible: isManual })
         if (!alive) return
         if (r.ok) {
           setResolveNote(
@@ -161,20 +175,20 @@ export function Player(): JSX.Element {
     // 依賴只留 url / referer / accent：把 detail 的欄位放進依賴會讓詳情載入完成後
     // 重建播放器例項，正在播的流會被打斷。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episode?.url, referer, settings?.accent])
+  }, [episode?.url, referer, settings?.accent, manualSniffTick])
 
   const openExternal = useCallback(async (): Promise<void> => {
     if (!episode) return
     try {
       const result = await window.api.player.open(
-        episode.url,
+        resolvedUrl || episode.url,
         `${detail?.vod_name ?? ''} ${episode.name}`.trim()
       )
       notify(`已交給外部播放器：${result.player.split(/[\\/]/).pop()}`, 'success')
     } catch (err) {
       notify((err as Error).message, 'danger')
     }
-  }, [episode, detail?.vod_name, notify])
+  }, [episode, resolvedUrl, detail?.vod_name, notify])
 
   /** 把地址丟給系統預設瀏覽器 / 下載器 */
   const openInBrowser = useCallback(async (): Promise<void> => {
@@ -347,6 +361,31 @@ export function Player(): JSX.Element {
               下一集 <Icon name="chevron-right" size={13} />
             </button>
             <span className="grow" />
+            {!direct ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={resolving}
+                title="開啟可視瀏覽器視窗手動點擊播放或處理驗證，抓到串流後將自動切回內建播放器"
+                onClick={() => {
+                  lastSniffUrlRef.current = episode.url
+                  setManualSniffTick((n) => n + 1)
+                }}
+              >
+                <Icon name="monitor" size={13} /> 顯示嗅探視窗
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`btn btn-sm${favorited ? ' btn-primary' : ''}`}
+              disabled={favoriteBusy}
+              onClick={() => {
+                setFavoriteBusy(true)
+                void toggleFavorite(toFavoriteInput(detail)).finally(() => setFavoriteBusy(false))
+              }}
+            >
+              <Icon name="star" size={13} /> {favorited ? '已收藏' : '收藏'}
+            </button>
             <button type="button" className="btn btn-sm" onClick={() => void openExternal()}>
               <Icon name="external" size={13} /> 外部播放器
             </button>

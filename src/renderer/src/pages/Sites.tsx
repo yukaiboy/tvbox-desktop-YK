@@ -12,6 +12,7 @@ export function Sites(): JSX.Element {
   const sites = useApp((s) => s.sites)
   const setSiteEnabled = useApp((s) => s.setSiteEnabled)
   const setSitesEnabled = useApp((s) => s.setSitesEnabled)
+  const setSitesOrder = useApp((s) => s.setSitesOrder)
   const refreshSites = useApp((s) => s.refreshSites)
   const notify = useApp((s) => s.notify)
 
@@ -21,6 +22,8 @@ export function Sites(): JSX.Element {
   const [onlyEnabled, setOnlyEnabled] = useState(false)
   const [testing, setTesting] = useState<Record<string, boolean>>({})
   const [health, setHealth] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const [dragKey, setDragKey] = useState<string | null>(null)
+  const [overKey, setOverKey] = useState<string | null>(null)
 
   const sourceNames = useMemo(
     () => Array.from(new Set(sites.map((s) => s.sourceName))).sort(),
@@ -73,6 +76,36 @@ export function Sites(): JSX.Element {
   }
 
   const enabledKeys = filtered.filter((s) => s.enabled).map((s) => s.key)
+  const canDrag = !kw.trim() && typeFilter === 'all' && sourceFilter === 'all' && !onlyEnabled
+
+  async function moveSite(key: string, target: 'top' | 'up' | 'down'): Promise<void> {
+    const keys = sites.map((s) => s.key)
+    const idx = keys.indexOf(key)
+    if (idx < 0) return
+    if (target === 'top') {
+      if (idx === 0) return
+      keys.splice(idx, 1)
+      keys.unshift(key)
+    } else if (target === 'up') {
+      if (idx === 0) return
+      ;[keys[idx - 1], keys[idx]] = [keys[idx], keys[idx - 1]]
+    } else {
+      if (idx >= keys.length - 1) return
+      ;[keys[idx + 1], keys[idx]] = [keys[idx], keys[idx + 1]]
+    }
+    await setSitesOrder(keys)
+  }
+
+  async function reorderByDrop(fromKey: string, toKey: string): Promise<void> {
+    if (!fromKey || !toKey || fromKey === toKey) return
+    const keys = sites.map((s) => s.key)
+    const fromIdx = keys.indexOf(fromKey)
+    const toIdx = keys.indexOf(toKey)
+    if (fromIdx < 0 || toIdx < 0) return
+    keys.splice(fromIdx, 1)
+    keys.splice(toIdx, 0, fromKey)
+    await setSitesOrder(keys)
+  }
 
   if (!sites.length) {
     return (
@@ -99,7 +132,7 @@ export function Sites(): JSX.Element {
           <div className="page-title">影視源</div>
           <div className="page-sub">
             共 {sites.length} 個站點 · 啟用 {sites.filter((s) => s.enabled).length} 個 ·
-            當前列表 {filtered.length} 個
+            當前列表 {filtered.length} 個 · 越靠前優先權越高（可拖曳或點按鈕調整）
           </div>
         </div>
         <div className="page-actions">
@@ -179,8 +212,50 @@ export function Sites(): JSX.Element {
         <div className="list">
           {filtered.map((site) => {
             const h = health[site.key]
+            const globalIndex = sites.findIndex((s) => s.key === site.key)
+            const isDragging = dragKey === site.key
+            const isOver = overKey === site.key && dragKey !== site.key
             return (
-              <div className="list-row" key={site.key}>
+              <div
+                className="list-row"
+                key={site.key}
+                draggable={canDrag}
+                onDragStart={(e) => {
+                  if (!canDrag) return
+                  setDragKey(site.key)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                onDragOver={(e) => {
+                  if (!canDrag || !dragKey) return
+                  e.preventDefault()
+                  if (overKey !== site.key) setOverKey(site.key)
+                }}
+                onDrop={(e) => {
+                  if (!canDrag || !dragKey) return
+                  e.preventDefault()
+                  const from = dragKey
+                  setDragKey(null)
+                  setOverKey(null)
+                  void reorderByDrop(from, site.key)
+                }}
+                onDragEnd={() => {
+                  setDragKey(null)
+                  setOverKey(null)
+                }}
+                style={{
+                  cursor: canDrag ? 'grab' : undefined,
+                  opacity: isDragging ? 0.45 : undefined,
+                  boxShadow: isOver ? 'inset 0 2px 0 var(--accent)' : undefined
+                }}
+              >
+                <span
+                  className="tag tag-outline"
+                  title="優先順序（數字越小越優先）"
+                  style={{ minWidth: 32, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  #{globalIndex + 1}
+                </span>
+
                 <Switch
                   checked={site.enabled}
                   disabled={Boolean(site.unsupported)}
@@ -223,6 +298,33 @@ export function Sites(): JSX.Element {
                 )}
 
                 <div className="list-row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={globalIndex <= 0}
+                    title="移到最優先（置頂）"
+                    onClick={() => void moveSite(site.key, 'top')}
+                  >
+                    置頂
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={globalIndex <= 0}
+                    title="提高優先順序"
+                    onClick={() => void moveSite(site.key, 'up')}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={globalIndex >= sites.length - 1}
+                    title="降低優先順序"
+                    onClick={() => void moveSite(site.key, 'down')}
+                  >
+                    ↓
+                  </button>
                   <button
                     type="button"
                     className="btn btn-sm"

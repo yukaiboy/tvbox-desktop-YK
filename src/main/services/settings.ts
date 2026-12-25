@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timeout: 20,
   userAgent: DEFAULT_UA,
   accent: '#2563EB',
+  theme: 'light',
   density: 'compact',
   sidebarCollapsed: false,
   // 採集站裡「XX解說 / 一口氣看完」這類二創短片和正片同名同封面，預設擋掉

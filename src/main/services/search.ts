@@ -5,6 +5,7 @@ import { fetchText, parseLooseJson } from './http'
 import { absolutize, extract } from './htmlRules'
 import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
+import { toSimplified, toTraditional } from './zhConvert'
 
 const DEFAULT_LIMIT = 30
 
@@ -24,14 +25,14 @@ export function cmsItemToVod(raw: Record<string, unknown>, site: Site): Vod {
   const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v).trim())
   return {
     vod_id: s(raw.vod_id ?? raw.id),
-    vod_name: s(raw.vod_name ?? raw.name),
+    vod_name: toTraditional(s(raw.vod_name ?? raw.name)),
     vod_pic: absolutize(s(raw.vod_pic ?? raw.pic), site.api),
-    vod_remarks: s(raw.vod_remarks ?? raw.remarks),
+    vod_remarks: toTraditional(s(raw.vod_remarks ?? raw.remarks)),
     vod_year: s(raw.vod_year ?? raw.year),
-    vod_area: s(raw.vod_area ?? raw.area),
-    vod_actor: s(raw.vod_actor ?? raw.actor),
-    vod_director: s(raw.vod_director ?? raw.director),
-    type_name: s(raw.type_name ?? raw.class),
+    vod_area: toTraditional(s(raw.vod_area ?? raw.area)),
+    vod_actor: toTraditional(s(raw.vod_actor ?? raw.actor)),
+    vod_director: toTraditional(s(raw.vod_director ?? raw.director)),
+    type_name: toTraditional(s(raw.type_name ?? raw.class)),
     vod_score: s(raw.vod_score ?? raw.score),
     siteKey: site.key,
     siteName: site.name,
@@ -80,9 +81,9 @@ async function searchHtml(site: Site, wd: string, limit: number, timeout: number
       // 網頁規則站沒有穩定的數字 id，直接把詳情頁地址當作 id。
       // 這樣詳情頁不需要再猜一次地址，也不會因為站點改版而失效。
       vod_id: link || name,
-      vod_name: name,
+      vod_name: toTraditional(name),
       vod_pic: extract($, node, rules.pic, target, ['data-src', 'data-original', 'src']),
-      vod_remarks: extract($, node, rules.remarks, target, ['Text']),
+      vod_remarks: toTraditional(extract($, node, rules.remarks, target, ['Text'])),
       vod_year: '',
       vod_area: '',
       vod_actor: '',
@@ -110,11 +111,13 @@ export async function searchSite(
 
   try {
     const timeout = site.timeout ?? (await getSettings()).timeout
+    // 採集站多為簡體，搜尋時轉成簡體關鍵字可大幅提升命中率；回傳結果再統一轉回繁體
+    const queryWd = toSimplified(wd)
     let list: Vod[]
     if (site.type === 3 || site.type === 4) {
-      list = await searchCms(site, wd, limit, timeout)
+      list = await searchCms(site, queryWd, limit, timeout)
     } else if (site.type === 1) {
-      list = await searchHtml(site, wd, limit, timeout)
+      list = await searchHtml(site, queryWd, limit, timeout)
     } else {
       return fail(site, site.unsupported ?? '該型別暫不支援搜尋')
     }

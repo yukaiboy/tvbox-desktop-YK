@@ -1,6 +1,22 @@
 import Artplayer from 'artplayer'
 import Hls from 'hls.js'
 import { isHls } from '@/utils/media'
+import {
+  attachUpscaler,
+  getFpsModeShortLabel,
+  getPresetDisplayLabel,
+  loadUpscaleState,
+  type UpscalerController
+} from '@/utils/upscaler'
+import { createUpscalerPanel, type UpscalerPanelHandle } from '@/utils/upscalerPanel'
+import { createFpsPanel, type FpsPanelHandle } from '@/utils/fpsPanel'
+import {
+  attachSubtitleEngine,
+  loadSubtitleState,
+  type SubtitleController,
+  type SubtitleState
+} from '@/utils/subtitleEngine'
+import { createSubtitlePanel, type SubtitlePanelHandle } from '@/utils/subtitlePanel'
 
 /**
  * Artplayer 的構造被播放頁（點播）和直播頁共用，所以抽到這裡。
@@ -96,7 +112,39 @@ export interface ArtOptions {
 
 export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   const hls = isHls(opts.url)
-  return new Artplayer({
+  const savedState = loadUpscaleState()
+  // 直播頁預設關閉動態補幀（仍可於面板內手動開啟）
+  const initialState = opts.live
+    ? { ...savedState, interp: { ...savedState.interp, mode: 'off' as const } }
+    : savedState
+  const formatUpscaleBtn = (st: typeof initialState): string => {
+    return getPresetDisplayLabel(st.presetId).shortLabel
+  }
+  const formatFpsBtn = (st: typeof initialState): { text: string; active: boolean } => {
+    const active = st.interp.mode !== 'off'
+    return {
+      text: active ? getFpsModeShortLabel(st.interp.mode) : '補幀',
+      active
+    }
+  }
+  const initFpsBtn = formatFpsBtn(initialState)
+  const initialSubState = loadSubtitleState()
+  const formatSubBtn = (st: SubtitleState): { text: string; active: boolean } => {
+    if (st.extFileName) return { text: '外掛字幕', active: true }
+    if (st.ocrEnabled) return { text: '繁體字幕', active: true }
+    return { text: '字幕', active: false }
+  }
+  const initSubBtn = formatSubBtn(initialSubState)
+  let upscaler: UpscalerController | null = null
+  let upscalePanel: UpscalerPanelHandle | null = null
+  let fpsPanel: FpsPanelHandle | null = null
+  let subtitleEngine: SubtitleController | null = null
+  let subtitlePanel: SubtitlePanelHandle | null = null
+  let corsNotified = false
+  let suppressAutoShowUntil = 0
+  let hidingManually = false
+
+  const art = new Artplayer({
     container: el,
     url: opts.url,
     // type / customType / poster 都只在有值時才傳。
@@ -118,6 +166,209 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     airplay: true,
     theme: opts.accent ?? '#2563EB',
     lang: 'zh-CN',
-    moreVideoAttr: opts.referer ? { crossOrigin: 'anonymous' } : {}
+    // 主程序已於 onHeadersReceived 自動補上 Access-Control-Allow-Origin: *，
+    // 這裡固定帶 crossOrigin: 'anonymous'，WebGL2 的 texImage2D 才能讀取像素而不觸發 SecurityError。
+    moreVideoAttr: { crossOrigin: 'anonymous' },
+    controls: [
+      {
+        name: 'hide-controls',
+        position: 'right',
+        index: 14,
+        html: `<span data-tvbox-hide-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;">隱藏</span>`,
+        tooltip: '立即隱藏控制列',
+        click(_item, event) {
+          event?.stopPropagation?.()
+          hidingManually = true
+          upscalePanel?.close()
+          fpsPanel?.close()
+          subtitlePanel?.close()
+          hidingManually = false
+          const internalArt = art as Artplayer & {
+            isInput?: boolean
+            controls: Artplayer['controls'] & { isHover?: boolean }
+          }
+          internalArt.isInput = false
+          internalArt.controls.isHover = false
+          suppressAutoShowUntil = Date.now() + 350
+          art.controls.show = false
+          art.template.$player.classList.remove('art-hover', 'art-control-show')
+          art.template.$player.classList.add('art-hide-cursor')
+        }
+      },
+      {
+        name: 'upscale',
+        position: 'right',
+        index: 15,
+        html: `<span data-tvbox-upscale-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;">${formatUpscaleBtn(initialState)}</span>`,
+        tooltip: '畫質增強',
+        click() {
+          upscalePanel?.toggle()
+        }
+      },
+      {
+        name: 'fps-interp',
+        position: 'right',
+        index: 16,
+        html: `<span data-tvbox-fps-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;${initFpsBtn.active ? 'color:#34D399;' : ''}">${initFpsBtn.text}</span>`,
+        tooltip: '動態補幀',
+        click() {
+          fpsPanel?.toggle()
+        }
+      },
+      {
+        name: 'subtitle-ocr',
+        position: 'right',
+        index: 17,
+        html: `<span data-tvbox-sub-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;${initSubBtn.active ? 'color:#A5B4FC;' : ''}">${initSubBtn.text}</span>`,
+        tooltip: '字幕轉繁與外掛字幕',
+        click() {
+          subtitlePanel?.toggle()
+        }
+      }
+    ]
   })
+
+  art.on('ready', () => {
+    const syncButtons = (st: typeof initialState): void => {
+      const upBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-upscale-btn]')
+      if (upBtn) upBtn.textContent = formatUpscaleBtn(st)
+      const fpsBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-fps-btn]')
+      if (fpsBtn) {
+        const info = formatFpsBtn(st)
+        fpsBtn.textContent = info.text
+        fpsBtn.style.color = info.active ? '#34D399' : ''
+      }
+    }
+
+    upscaler = attachUpscaler({
+      video: art.video,
+      initialState,
+      live: Boolean(opts.live),
+      onStateChange: (next) => {
+        syncButtons(next)
+        upscalePanel?.sync(next)
+        fpsPanel?.sync(next)
+      },
+      onNotice: (msg) => {
+        art.notice.show = msg
+      },
+      onCorsBlocked: () => {
+        if (corsNotified) return
+        corsNotified = true
+        art.notice.show = '此線路受跨網域限制不支援畫質增強，建議改用外部播放器 PotPlayer'
+      },
+      onUnsupported: () => {
+        art.notice.show = '當前環境不支援 WebGL2 畫質增強'
+      }
+    })
+
+    const resumeControlAutoHide = (): void => {
+      if (hidingManually) return
+      // 關閉自訂面板後重設 ArtPlayer 內部狀態，確保底部控制列在 3 秒後能正常自動隱藏
+      const internalArt = art as Artplayer & {
+        isInput?: boolean
+        controls: Artplayer['controls'] & { isHover?: boolean; timer?: number }
+      }
+      internalArt.isInput = false
+      internalArt.controls.isHover = false
+      internalArt.controls.show = true
+      internalArt.controls.timer = Date.now()
+    }
+
+    // 點擊「隱藏」後的 350ms 內抑制微幅滑鼠晃動把控制列重新叫出來
+    art.on('control', (show) => {
+      if (show && Date.now() < suppressAutoShowUntil) {
+        art.controls.show = false
+        art.template.$player.classList.remove('art-hover', 'art-control-show')
+        art.template.$player.classList.add('art-hide-cursor')
+      }
+    })
+
+    // 自訂面板開啟期間持續刷新隱藏計時器，避免 ArtPlayer 提前將 controls.show 設為 false 而與 art-hover 脫鉤
+    art.on('video:timeupdate', () => {
+      if (upscalePanel?.isOpen() || fpsPanel?.isOpen() || subtitlePanel?.isOpen()) {
+        const ctrl = art.controls as Artplayer['controls'] & { timer?: number }
+        ctrl.timer = Date.now()
+      }
+    })
+
+    art.on('mousemove', () => {
+      const internalArt = art as Artplayer & { isInput?: boolean }
+      if (
+        internalArt.isInput &&
+        !upscalePanel?.isOpen() &&
+        !fpsPanel?.isOpen() &&
+        !subtitlePanel?.isOpen() &&
+        document.activeElement?.tagName !== 'INPUT'
+      ) {
+        internalArt.isInput = false
+      }
+    })
+
+    const syncSubButton = (st: SubtitleState): void => {
+      const subBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-sub-btn]')
+      if (!subBtn) return
+      const info = formatSubBtn(st)
+      subBtn.textContent = info.text
+      subBtn.style.color = info.active ? '#A5B4FC' : ''
+    }
+
+    subtitleEngine = attachSubtitleEngine({
+      video: art.video,
+      playerEl: art.template.$player,
+      onStateChange: (next) => {
+        syncSubButton(next)
+        subtitlePanel?.sync(next)
+      },
+      onNotice: (msg) => {
+        art.notice.show = msg
+      }
+    })
+
+    upscalePanel = createUpscalerPanel(
+      art.template.$player,
+      () => upscaler,
+      initialState,
+      () => {
+        fpsPanel?.close()
+        subtitlePanel?.close()
+      },
+      resumeControlAutoHide
+    )
+    fpsPanel = createFpsPanel(
+      art.template.$player,
+      () => upscaler,
+      initialState,
+      () => {
+        upscalePanel?.close()
+        subtitlePanel?.close()
+      },
+      resumeControlAutoHide
+    )
+    subtitlePanel = createSubtitlePanel(
+      art.template.$player,
+      () => subtitleEngine,
+      subtitleEngine.getState(),
+      () => {
+        upscalePanel?.close()
+        fpsPanel?.close()
+      },
+      resumeControlAutoHide
+    )
+  })
+
+  art.on('destroy', () => {
+    upscalePanel?.destroy()
+    upscalePanel = null
+    fpsPanel?.destroy()
+    fpsPanel = null
+    subtitlePanel?.destroy()
+    subtitlePanel = null
+    subtitleEngine?.destroy()
+    subtitleEngine = null
+    upscaler?.destroy()
+    upscaler = null
+  })
+
+  return art
 }

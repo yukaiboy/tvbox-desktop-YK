@@ -2,9 +2,40 @@ import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { IPC } from '@shared/ipc'
-import type { AiFrame, AiSummaryInput, AppInfo, FavoriteItem, HistoryItem, SearchOptions, SearchResponse } from '@shared/types'
+import type {
+  AiFrame,
+  AiSummaryInput,
+  AppInfo,
+  FavoriteItem,
+  FpsInferRequest,
+  HistoryItem,
+  OcrRecognizeRequest,
+  SearchOptions,
+  SearchResponse,
+  SubZhMode
+} from '@shared/types'
 import { getVodDetail } from './services/detail'
 import { summarizeEpisode, summarizeEpisodeVisual } from './services/ai'
+import {
+  cancelFpsModelDownload,
+  downloadFpsModel,
+  getFpsModelStatus,
+  importFpsModel,
+  inferFpsFrame,
+  removeFpsModel,
+  shutdownFpsWorker
+} from './services/fpsEngine'
+import {
+  cancelOcrDownload,
+  convertSubtitleText,
+  downloadOcrModels,
+  getOcrModelStatus,
+  importOcrModels,
+  pickLocalSubtitleFile,
+  recognizeOcrFrame,
+  removeOcrModels,
+  shutdownOcrEngine
+} from './services/ocrEngine'
 import { browseCategory, clearCategoryCache, listCategories } from './services/category'
 import { clearHomeCache, listHomeSections } from './services/home'
 import { clearLiveCache, loadLive } from './services/live'
@@ -32,7 +63,7 @@ import {
 import type { ResolveOptions } from './services/parse'
 import { cancelSearch, searchAll } from './services/search'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from './services/settings'
-import { getSites, setSiteEnabled, setSitesEnabled, testSite } from './services/sites'
+import { getSites, setSiteEnabled, setSitesEnabled, setSitesOrder, testSite } from './services/sites'
 import { addPreset, ensureBundledSources, listPresets } from './services/presets'
 import {
   addSource,
@@ -43,6 +74,7 @@ import {
   syncSource,
   updateSource
 } from './services/sources'
+import { cancelActiveSniff } from './services/sniffer'
 import { flushStore } from './services/store'
 
 // ── 資料目錄：跟著程式走，不寫 C 盤使用者目錄 ────────────────────────────────
@@ -82,18 +114,23 @@ function redirectUserData(): void {
 
 redirectUserData()
 
+// 強制使用獨立高階 GPU（NVIDIA RTX）與 D3D11 ANGLE，確保 Chromium DirectComposition 硬體覆蓋層與 RTX VSR 路徑可用
+app.commandLine.appendSwitch('force_high_performance_gpu')
+app.commandLine.appendSwitch('use-angle', 'd3d11')
+
 let mainWindow: BrowserWindow | null = null
 
 async function createWindow(): Promise<void> {
-  const saved = (await getSettings()).window
+  const settings = await getSettings()
+  const saved = settings.window
   mainWindow = new BrowserWindow({
     width: saved.width || DEFAULT_SETTINGS.window.width,
     height: saved.height || DEFAULT_SETTINGS.window.height,
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    // 純白風格：先把底色刷白，避免啟動瞬間的黑屏閃爍
-    backgroundColor: '#ffffff',
+    // 依使用者主題偏好預設視窗底色，避免啟動瞬間反色閃爍
+    backgroundColor: settings.theme === 'dark' ? '#0f1117' : '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -106,7 +143,10 @@ async function createWindow(): Promise<void> {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    mainWindow?.maximize()
+    mainWindow?.show()
+  })
 
   // 視窗尺寸記憶：拖曳時防抖 400ms 再落盤，避免頻繁寫檔案
   let resizeTimer: NodeJS.Timeout | null = null
@@ -210,6 +250,11 @@ function registerIpc(): void {
   ipcMain.handle(IPC.sitesSetAllEnabled, (_e, keys: string[], enabled: boolean) =>
     setSitesEnabled(keys, enabled)
   )
+  ipcMain.handle(IPC.sitesSetOrder, async (_e, keys: string[]) => {
+    await setSitesOrder(Array.isArray(keys) ? keys : [])
+    clearHomeCache()
+    clearCategoryCache()
+  })
   ipcMain.handle(IPC.sitesTest, (_e, key: string) => testSite(key))
 
   ipcMain.handle(
@@ -278,6 +323,26 @@ function registerIpc(): void {
   ipcMain.handle(IPC.aiSummaryVisual, (_e, input: AiSummaryInput, frames: AiFrame[]) =>
     summarizeEpisodeVisual(input, frames)
   )
+
+  ipcMain.handle(IPC.fpsModelStatus, () => getFpsModelStatus())
+  ipcMain.handle(IPC.fpsModelDownload, () => downloadFpsModel())
+  ipcMain.handle(IPC.fpsModelCancel, () => cancelFpsModelDownload())
+  ipcMain.handle(IPC.fpsModelImport, () => importFpsModel(mainWindow))
+  ipcMain.handle(IPC.fpsModelRemove, () => removeFpsModel())
+  ipcMain.handle(IPC.fpsInfer, (_e, req: FpsInferRequest) => inferFpsFrame(req))
+  ipcMain.handle(IPC.fpsShutdown, () => shutdownFpsWorker())
+
+  ipcMain.handle(IPC.ocrModelStatus, () => getOcrModelStatus())
+  ipcMain.handle(IPC.ocrModelDownload, () => downloadOcrModels())
+  ipcMain.handle(IPC.ocrModelCancel, () => cancelOcrDownload())
+  ipcMain.handle(IPC.ocrModelImport, () => importOcrModels(mainWindow))
+  ipcMain.handle(IPC.ocrModelRemove, () => removeOcrModels())
+  ipcMain.handle(IPC.ocrRecognize, (_e, req: OcrRecognizeRequest) => recognizeOcrFrame(req))
+  ipcMain.handle(IPC.ocrShutdown, () => shutdownOcrEngine())
+  ipcMain.handle(IPC.subPickFile, () => pickLocalSubtitleFile(mainWindow))
+  ipcMain.handle(IPC.subConvertText, (_e, text: string, mode: SubZhMode) =>
+    convertSubtitleText(text, mode)
+  )
 }
 
 void app.whenReady().then(async () => {
@@ -299,6 +364,26 @@ void app.whenReady().then(async () => {
     }
   )
 
+  // 為第三方媒體／圖片補上 CORS 標頭，讓 WebGL2 畫質增強在沒有 CORS 標頭的串流上也能讀取像素。
+  // 僅在伺服器未回傳 Access-Control-Allow-Origin（且未要求憑證）時補上 *，避免破壞既有的 CORS 策略。
+  session.defaultSession.webRequest.onHeadersReceived(
+    { urls: ['*://*/*'] },
+    (details, callback) => {
+      const responseHeaders = details.responseHeaders ? { ...details.responseHeaders } : {}
+      const hasAcao = Object.keys(responseHeaders).some(
+        (k) => k.toLowerCase() === 'access-control-allow-origin'
+      )
+      const hasAcac = Object.keys(responseHeaders).some(
+        (k) => k.toLowerCase() === 'access-control-allow-credentials' &&
+          (responseHeaders[k]?.[0] ?? '').toLowerCase() === 'true'
+      )
+      if (!hasAcao && !hasAcac) {
+        responseHeaders['Access-Control-Allow-Origin'] = ['*']
+      }
+      callback({ responseHeaders })
+    }
+  )
+
   registerIpc()
   await hydrate()
   // 裝完即用：一個配置源都沒有時（全新安裝）自動裝好內建訂閱並同步一次，
@@ -316,5 +401,8 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  cancelActiveSniff()
+  void shutdownFpsWorker()
+  void shutdownOcrEngine()
   void flushStore()
 })

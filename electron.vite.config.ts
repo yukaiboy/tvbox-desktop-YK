@@ -14,7 +14,11 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/main/index.ts') }
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          fpsWorker: resolve(__dirname, 'src/main/services/fpsWorker.ts'),
+          ocrWorker: resolve(__dirname, 'src/main/services/ocrWorker.ts')
+        }
       }
     },
     resolve: {

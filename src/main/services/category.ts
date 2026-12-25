@@ -1,9 +1,12 @@
+import * as cheerio from 'cheerio'
 import type { CategoryBucket, CategoryPage, CategorySiteIds, CategorySub, Site, SiteClass, SiteSearchResult, Vod } from '@shared/types'
 import { buildCmsBrowseUrl, buildCmsUrl, asArray, isCmsOk } from './cms'
+import { absolutize } from './htmlRules'
 import { fetchText, parseLooseJson } from './http'
 import { cmsItemToVod } from './search'
 import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
+import { toTraditional } from './zhConvert'
 
 /**
  * 分類瀏覽。
@@ -245,7 +248,18 @@ function collectLeaves(classes: SiteClass[]): Leaf[] {
   return leaves
 }
 
+function is4kvmSite(site: Site): boolean {
+  return site.type === 1 && /4kvm\.(net|org|tv|me)/i.test(site.api || site.rules?.search || '')
+}
+
 async function loadClasses(site: Site): Promise<SiteClass[]> {
+  if (is4kvmSite(site)) {
+    return [
+      { id: 'movie', name: '4K電影', pid: '0' },
+      { id: 'tv', name: '4K電視劇', pid: '0' },
+      { id: 'anime', name: '4K動漫', pid: '0' }
+    ]
+  }
   const cached = classCache.get(site.key)
   if (cached && Date.now() - cached.at < CLASS_TTL) return cached.classes
 
@@ -278,7 +292,9 @@ async function loadClasses(site: Site): Promise<SiteClass[]> {
 
 /** 彙總各站點的分類，按「大類 → 子分類」歸併後返回目錄 */
 export async function listCategories(): Promise<CategoryBucket[]> {
-  const sites = (await getSites()).filter((s) => s.enabled && (s.type === 3 || s.type === 4))
+  const sites = (await getSites()).filter(
+    (s) => s.enabled && (s.type === 3 || s.type === 4 || is4kvmSite(s))
+  )
   const trees = await Promise.all(
     sites.map(async (site) => ({ site, classes: await loadClasses(site) }))
   )
@@ -331,12 +347,85 @@ interface SitePage {
   pageCount: number
 }
 
+async function browse4kvm(
+  site: Site,
+  typeIds: string[],
+  page: number,
+  limit: number
+): Promise<SitePage> {
+  const started = Date.now()
+  const slug = typeIds[0] || 'movie'
+  const origin = (() => {
+    try {
+      return new URL(site.api || 'https://www.4kvm.net').origin
+    } catch {
+      return 'https://www.4kvm.net'
+    }
+  })()
+  const url = `${origin}/${slug}${page > 1 ? `?page=${page}` : ''}`
+  try {
+    const html = await fetchText(url, { header: await resolveHeader(site, url) })
+    const ms = Date.now() - started
+    const $ = cheerio.load(html)
+    const list: Vod[] = []
+    const seen = new Set<string>()
+
+    $('div.movie-card').each((_i, el) => {
+      if (list.length >= limit) return
+      const card = $(el)
+      const anchor = card.find('a[href*="/play/"]').first()
+      const href = absolutize(anchor.attr('href') ?? '', url)
+      if (!href || seen.has(href)) return
+      seen.add(href)
+      const img = card.find('img').first()
+      const name = toTraditional(
+        card.find('h3').first().text().trim() || img.attr('alt')?.trim() || ''
+      )
+      if (!name) return
+      const pic = absolutize(img.attr('data-src') || img.attr('src') || '', url)
+      list.push({
+        vod_id: href,
+        vod_name: name,
+        vod_pic: pic,
+        vod_remarks: '4K',
+        vod_year: '',
+        vod_area: '',
+        vod_actor: '',
+        vod_director: '',
+        type_name: slug === 'movie' ? '電影' : slug === 'tv' ? '電視劇' : '動漫',
+        vod_score: '',
+        siteKey: site.key,
+        siteName: site.name,
+        sourceId: site.sourceId
+      })
+    })
+
+    if (!list.length) return { result: fail(site, '這個分類下沒有返回內容', ms), pageCount: page }
+    return {
+      result: {
+        siteKey: site.key,
+        siteName: site.name,
+        ok: true,
+        ms,
+        message: `${list.length} 條`,
+        list
+      },
+      pageCount: page + 1
+    }
+  } catch (err) {
+    return { result: fail(site, (err as Error).message, Date.now() - started), pageCount: 0 }
+  }
+}
+
 async function browseSite(
   site: Site,
   typeIds: string[],
   page: number,
   limit: number
 ): Promise<SitePage> {
+  if (is4kvmSite(site)) {
+    return browse4kvm(site, typeIds, page, limit)
+  }
   const started = Date.now()
   try {
     // ac=detail 會把 vod_play_url 一起帶回來，詳情頁就不用再請求一次

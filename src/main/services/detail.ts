@@ -5,9 +5,10 @@ import type { Episode, Line, Site, Vod, VodDetail } from '@shared/types'
 import { asArray, buildCmsUrl, isCmsOk } from './cms'
 import { fetchText, parseLooseJson } from './http'
 import { cmsItemToVod } from './search'
-import { extract, selectAll } from './htmlRules'
+import { absolutize, extract, selectAll } from './htmlRules'
 import { getSettings } from './settings'
 import { getSite, resolveHeader } from './sites'
+import { toTraditional } from './zhConvert'
 
 /**
  * 把蘋果CMS 的 vod_play_from / vod_play_url 拆成線路與劇集。
@@ -30,7 +31,7 @@ export function parseLines(from: string, url: string, note = ''): Line[] {
       const epUrl = split >= 0 ? seg.slice(split + 1).trim() : seg
       if (!epUrl) continue
       episodes.push({
-        name: epName || `第${episodes.length + 1}集`,
+        name: toTraditional(epName) || `第${episodes.length + 1}集`,
         url: epUrl,
         index: episodes.length
       })
@@ -56,7 +57,9 @@ async function detailCms(site: Site, vodId: string): Promise<VodDetail> {
   const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v))
   return {
     ...base,
-    vod_content: s(raw.vod_content ?? raw.vod_blurb ?? '').replace(/<[^>]+>/g, '').trim(),
+    vod_content: toTraditional(
+      s(raw.vod_content ?? raw.vod_blurb ?? '').replace(/<[^>]+>/g, '').trim()
+    ),
     lines: parseLines(s(raw.vod_play_from), s(raw.vod_play_url), s(raw.vod_play_note))
   }
 }
@@ -89,11 +92,12 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
       const episodes: Episode[] = []
       selectAll($, node as unknown as Cheerio<AnyNode>, rules.playItem).each((_j, a) => {
         const anchor = $(a)
-        const url = (anchor.attr('href') ?? '').trim()
+        const rawUrl = (anchor.attr('href') ?? '').trim()
+        const url = absolutize(rawUrl, vodId)
         const label = anchor.text().replace(/\s+/g, ' ').trim()
         if (!url) return
         episodes.push({
-          name: label || `第${episodes.length + 1}集`,
+          name: toTraditional(label) || `第${episodes.length + 1}集`,
           url,
           index: episodes.length
         })
@@ -108,16 +112,39 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
     })
   }
   if (!lines.length && rules.playItem) {
-    // 沒有線路容器時退化成單線路
-    const episodes: Episode[] = []
+    // 支援依 data-line 分組（如 4kvm.net 的 a.episode-link[data-line]），無此屬性則歸為單線路
+    const grouped = new Map<string, Episode[]>()
     selectAll($, scope, rules.playItem).each((_j, a) => {
       const anchor = $(a)
-      const url = (anchor.attr('href') ?? '').trim()
-      const label = anchor.text().replace(/\s+/g, ' ').trim()
+      const rawUrl = (anchor.attr('href') ?? '').trim()
+      const url = absolutize(rawUrl, vodId)
       if (!url) return
-      episodes.push({ name: label || `第${episodes.length + 1}集`, url, index: episodes.length })
+      const lineKey = (anchor.attr('data-line') ?? '').trim() || '預設線路'
+      const epAttr = (anchor.attr('data-episode') ?? '').trim()
+      const rawLabel = anchor.text().replace(/\s+/g, ' ').trim()
+      const label = rawLabel || (epAttr ? `第${epAttr}集` : '')
+      const arr = grouped.get(lineKey) ?? []
+      if (arr.some((e) => e.url === url)) return
+      arr.push({
+        name: toTraditional(label) || `第${arr.length + 1}集`,
+        url,
+        index: arr.length
+      })
+      grouped.set(lineKey, arr)
     })
-    if (episodes.length) lines.push({ name: '預設線路', episodes })
+    for (const [lineKey, episodes] of grouped) {
+      if (episodes.length) {
+        const name = /^\d+$/.test(lineKey) ? `線路${lineKey}` : lineKey
+        lines.push({ name, episodes })
+      }
+    }
+  }
+  // 單集電影播放頁（如 4kvm.net 的 /play/... 沒有分集清單）直接以本頁作為正片播放地址
+  if (!lines.length && /\/play\//i.test(vodId)) {
+    lines.push({
+      name: '預設線路',
+      episodes: [{ name: '正片', url: vodId, index: 0 }]
+    })
   }
 
   if (!name && !lines.length) {
@@ -126,7 +153,7 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
 
   const placeholder: Vod = {
     vod_id: vodId,
-    vod_name: name || vodId,
+    vod_name: toTraditional(name) || vodId,
     vod_pic: pic,
     vod_remarks: '',
     vod_year: '',
@@ -139,7 +166,7 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
     siteName: site.name,
     sourceId: site.sourceId
   }
-  return { ...placeholder, vod_content: content, lines }
+  return { ...placeholder, vod_content: toTraditional(content), lines }
 }
 
 export async function getVodDetail(siteKey: string, vodId: string): Promise<VodDetail> {

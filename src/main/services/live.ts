@@ -4,6 +4,7 @@ import { isHttpUrl } from '@shared/liveUrl'
 import { getSettings } from './settings'
 import { fetchText } from './http'
 import { getParsed, listSources } from './sources'
+import { toTraditional } from './zhConvert'
 
 /**
  * 電視直播源的解析。
@@ -145,7 +146,9 @@ function mergeChannels(raw: Array<RawChannel & { source: string }>): LiveGroupEn
   const byName = new Map<string, LiveGroupEntry['channels'][number]>()
 
   for (const ch of raw) {
-    const key = ch.name
+    const chName = toTraditional(ch.name)
+    const chGroup = toTraditional(ch.group)
+    const key = chName
     const hit = byName.get(key)
     if (hit) {
       if (!hit.urls.some((u) => u.url === ch.url)) hit.urls.push({ url: ch.url, source: ch.source })
@@ -153,8 +156,8 @@ function mergeChannels(raw: Array<RawChannel & { source: string }>): LiveGroupEn
       continue
     }
     byName.set(key, {
-      name: ch.name,
-      group: ch.group,
+      name: chName,
+      group: chGroup,
       logo: ch.logo,
       urls: [{ url: ch.url, source: ch.source }]
     })
@@ -169,13 +172,13 @@ function mergeChannels(raw: Array<RawChannel & { source: string }>): LiveGroupEn
     }
     g.channels.push(ch)
   }
-  for (const g of groups.values()) g.channels.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  for (const g of groups.values()) g.channels.sort((a, b) => a.name.localeCompare(b.name, 'zh-TW'))
 
   // 「其它」永遠排最後，其餘按頻道數從多到少
   return [...groups.values()].sort((a, b) => {
     if (a.name === '其它') return 1
     if (b.name === '其它') return -1
-    return b.channels.length - a.channels.length || a.name.localeCompare(b.name, 'zh-CN')
+    return b.channels.length - a.channels.length || a.name.localeCompare(b.name, 'zh-TW')
   })
 }
 

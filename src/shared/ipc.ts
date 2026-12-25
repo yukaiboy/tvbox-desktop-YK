@@ -19,6 +19,7 @@ export const IPC = {
   sitesList: 'sites:list',
   sitesSetEnabled: 'sites:set-enabled',
   sitesSetAllEnabled: 'sites:set-all-enabled',
+  sitesSetOrder: 'sites:set-order',
   sitesTest: 'sites:test',
 
   searchRun: 'search:run',
@@ -62,7 +63,29 @@ export const IPC = {
 
   aiSummary: 'ai:summary',
   /** 帶上從播放器裡抽出來的畫面，讓模型真的看一遍 */
-  aiSummaryVisual: 'ai:summary-visual'
+  aiSummaryVisual: 'ai:summary-visual',
+
+  /** 動態補 FPS：RIFE ONNX 模型管理與原生 DirectML 推論 */
+  fpsModelStatus: 'fps:model-status',
+  fpsModelDownload: 'fps:model-download',
+  fpsModelCancel: 'fps:model-cancel',
+  fpsModelImport: 'fps:model-import',
+  fpsModelRemove: 'fps:model-remove',
+  fpsModelProgress: 'fps:model-progress',
+  fpsInfer: 'fps:infer',
+  fpsShutdown: 'fps:shutdown',
+
+  /** 字幕系統：OCR 模型管理、即時辨識與外掛字幕載入／簡轉繁 */
+  ocrModelStatus: 'ocr:model-status',
+  ocrModelDownload: 'ocr:model-download',
+  ocrModelCancel: 'ocr:model-cancel',
+  ocrModelImport: 'ocr:model-import',
+  ocrModelRemove: 'ocr:model-remove',
+  ocrModelProgress: 'ocr:model-progress',
+  ocrRecognize: 'ocr:recognize',
+  ocrShutdown: 'ocr:shutdown',
+  subPickFile: 'sub:pick-file',
+  subConvertText: 'sub:convert-text'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

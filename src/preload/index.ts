@@ -11,12 +11,19 @@ import type {
   ConfigSource,
   SourcePresetInfo,
   FavoriteItem,
+  FpsInferRequest,
+  FpsInferResult,
+  FpsModelStatus,
   HistoryItem,
   HomeSection,
   LibrarySnapshot,
   LiveResult,
   LiveResolved,
   LiveHealth,
+  LocalSubtitleFile,
+  OcrModelStatus,
+  OcrRecognizeRequest,
+  OcrRecognizeResult,
   PlayerInfo,
   ParseInfo,
   ParseResult,
@@ -25,6 +32,7 @@ import type {
   SearchProgress,
   SearchResponse,
   Site,
+  SubZhMode,
   TestResult,
   VodDetail
 } from '@shared/types'
@@ -61,6 +69,7 @@ const api = {
       ipcRenderer.invoke(IPC.sitesSetEnabled, key, enabled),
     setAllEnabled: (keys: string[], enabled: boolean): Promise<void> =>
       ipcRenderer.invoke(IPC.sitesSetAllEnabled, keys, enabled),
+    setOrder: (keys: string[]): Promise<void> => ipcRenderer.invoke(IPC.sitesSetOrder, keys),
     test: (key: string): Promise<TestResult> => ipcRenderer.invoke(IPC.sitesTest, key)
   },
 
@@ -129,8 +138,10 @@ const api = {
   parse: {
     list: (): Promise<ParseInfo[]> => ipcRenderer.invoke(IPC.parseList),
     /** 網頁型地址走解析換直連網址；直連網址會原樣返回（direct=true） */
-    resolve: (url: string, options?: { flag?: string; prefer?: string }): Promise<ParseResult> =>
-      ipcRenderer.invoke(IPC.parseResolve, url, options ?? {}),
+    resolve: (
+      url: string,
+      options?: { flag?: string; prefer?: string; sniffVisible?: boolean }
+    ): Promise<ParseResult> => ipcRenderer.invoke(IPC.parseResolve, url, options ?? {}),
     test: (url: string, target?: string): Promise<ParseTestResult> =>
       ipcRenderer.invoke(IPC.parseTest, url, target),
     add: (input: {
@@ -149,6 +160,44 @@ const api = {
     /** frames 是渲染程序從 <video> 抽的幀，走 IPC 傳給主程序拼成多模態請求 */
     summarizeVisual: (input: AiSummaryInput, frames: AiFrame[]): Promise<AiSummaryResult> =>
       ipcRenderer.invoke(IPC.aiSummaryVisual, input, frames)
+  },
+
+  fps: {
+    modelStatus: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelStatus),
+    downloadModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelDownload),
+    cancelDownload: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelCancel),
+    importModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelImport),
+    removeModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelRemove),
+    onModelProgress: (cb: (status: FpsModelStatus) => void): (() => void) => {
+      const listener = (_e: unknown, status: FpsModelStatus): void => cb(status)
+      ipcRenderer.on(IPC.fpsModelProgress, listener)
+      return () => {
+        ipcRenderer.removeListener(IPC.fpsModelProgress, listener)
+      }
+    },
+    infer: (req: FpsInferRequest): Promise<FpsInferResult> => ipcRenderer.invoke(IPC.fpsInfer, req),
+    shutdown: (): Promise<void> => ipcRenderer.invoke(IPC.fpsShutdown)
+  },
+
+  subtitle: {
+    modelStatus: (): Promise<OcrModelStatus> => ipcRenderer.invoke(IPC.ocrModelStatus),
+    downloadModel: (): Promise<OcrModelStatus> => ipcRenderer.invoke(IPC.ocrModelDownload),
+    cancelDownload: (): Promise<OcrModelStatus> => ipcRenderer.invoke(IPC.ocrModelCancel),
+    importModel: (): Promise<OcrModelStatus> => ipcRenderer.invoke(IPC.ocrModelImport),
+    removeModel: (): Promise<OcrModelStatus> => ipcRenderer.invoke(IPC.ocrModelRemove),
+    onModelProgress: (cb: (status: OcrModelStatus) => void): (() => void) => {
+      const listener = (_e: unknown, status: OcrModelStatus): void => cb(status)
+      ipcRenderer.on(IPC.ocrModelProgress, listener)
+      return () => {
+        ipcRenderer.removeListener(IPC.ocrModelProgress, listener)
+      }
+    },
+    recognize: (req: OcrRecognizeRequest): Promise<OcrRecognizeResult> =>
+      ipcRenderer.invoke(IPC.ocrRecognize, req),
+    shutdown: (): Promise<void> => ipcRenderer.invoke(IPC.ocrShutdown),
+    pickFile: (): Promise<LocalSubtitleFile | null> => ipcRenderer.invoke(IPC.subPickFile),
+    convertText: (text: string, mode: SubZhMode): Promise<string> =>
+      ipcRenderer.invoke(IPC.subConvertText, text, mode)
   }
 }
 

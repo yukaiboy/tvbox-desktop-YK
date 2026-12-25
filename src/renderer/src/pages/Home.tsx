@@ -40,12 +40,14 @@ export function Home(): JSX.Element {
   return (
     <div className="page">
       <div className="hero">
-        <h1 className="hero-title">TVBox Desktop</h1>
+        <h1 className="hero-title">
+          TVBox Desktop - Y.K優化版 <span className="tag tag-accent" style={{ verticalAlign: 'middle', marginLeft: 8 }}>v1.0.0</span>
+        </h1>
         <p className="hero-sub">
-          純白極簡的 Windows 影視聚合用戶端 · 配置訂閱 · 分類瀏覽 · 多線路選集播放 · 電視直播。
-          當前 <b>M1 到 M4 都已完成</b>：配置源與影視源管理、聚合搜尋與分類瀏覽、詳情選集、
-          內嵌播放器與一鍵轉外部播放器（會自動檢測本機裝了哪個）、m3u/txt 直播、收藏與觀看歷史、
-          網頁線路自動換出真播放地址，以及下面這幾行「最近更新」內容位都能用了。
+          純白極簡的 Windows 影視聚合用戶端 · 繁體中文（台灣用語）· 配置訂閱 · 分類瀏覽 · 多線路選集播放 · 電視直播。
+          <b> v1.0.0 最新更新</b>：全面繁體中文化與台灣用語校對（分類、分組與片名比對相容簡繁來源）、
+          <b>內建播放器即時 WebGL 影片畫質優化</b>（支援 <b>CAS 銳化</b> / <b>FSR 1.0 邊緣自適應升頻</b> / <b>Anime4K 動漫線條重建</b>，點播與直播皆可用並記住偏好，遇 CORS 限制自動優雅降級），
+          以及修正 Windows 批次啟動檔 UTF-8 編碼問題。
         </p>
         <div className="hero-actions">
           <NavLink to="/settings" className="btn btn-primary">
