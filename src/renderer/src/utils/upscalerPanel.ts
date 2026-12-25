@@ -313,15 +313,54 @@ function ensureStyles(): void {
   margin: 0;
   cursor: pointer;
 }
+.tvbox-up-group {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 6px 8px;
+}
+.tvbox-up-group > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.tvbox-up-group > summary::-webkit-details-marker {
+  display: none;
+}
+.tvbox-up-group > summary::after {
+  content: '▸';
+  font-size: 11px;
+  color: #94a3b8;
+  transition: transform 0.15s;
+}
+.tvbox-up-group[open] > summary::after {
+  transform: rotate(90deg);
+}
+.tvbox-up-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
 `
   document.head.appendChild(style)
 }
 
+type SliderGroup = 'sr' | 'restore' | 'detail' | 'color'
+
 interface SliderDef {
+  group: SliderGroup
   key: keyof Pick<
     UpscaleParams,
     | 'denoise'
     | 'deband'
+    | 'dering'
     | 'sharpness'
     | 'texture'
     | 'clarity'
@@ -330,6 +369,9 @@ interface SliderDef {
     | 'vibrance'
     | 'contrast'
     | 'exposure'
+    | 'gamma'
+    | 'temperature'
+    | 'tint'
     | 'grain'
   >
   label: string
@@ -339,50 +381,33 @@ interface SliderDef {
   format?: (v: number) => string
 }
 
+const fmtSigned = (v: number): string => (v > 0 ? `+${v}` : `${v}`)
+
 const SLIDERS: SliderDef[] = [
-  { key: 'denoise', label: '雙邊降噪（空間去雜訊）', min: 0, max: 100 },
-  { key: 'deband', label: 'Deband 去色帶斷層（暗部／天空）', min: 0, max: 100 },
-  { key: 'sharpness', label: 'RCAS 自適應銳化', min: 0, max: 100 },
-  { key: 'texture', label: '紋理 Texture（微細節）', min: 0, max: 100 },
-  { key: 'clarity', label: '清晰度 Clarity（局部對比）', min: 0, max: 100 },
-  { key: 'dehaze', label: '去朦朧 Dehaze（通透度）', min: 0, max: 100 },
-  { key: 'hdrEnhance', label: '類 HDR 光影增強（暗部＋高光）', min: 0, max: 100 },
-  {
-    key: 'vibrance',
-    label: '自然飽和度 Vibrance',
-    min: -50,
-    max: 50,
-    format: (v) => (v > 0 ? `+${v}` : `${v}`)
-  },
-  {
-    key: 'contrast',
-    label: '對比度 Contrast',
-    min: -50,
-    max: 50,
-    format: (v) => (v > 0 ? `+${v}` : `${v}`)
-  },
-  {
-    key: 'exposure',
-    label: '曝光補償 Exposure',
-    min: -50,
-    max: 50,
-    format: (v) => (v > 0 ? `+${v}` : `${v}`)
-  },
-  {
-    key: 'grain',
-    label: '電影微顆粒 Film Grain',
-    min: 0,
-    max: 30,
-    format: (v) => `${v}%`
-  }
+  { group: 'sr', key: 'sharpness', label: 'RCAS 自適應銳化', min: 0, max: 100 },
+  { group: 'restore', key: 'denoise', label: '雙邊降噪（空間去雜訊）', min: 0, max: 100 },
+  { group: 'restore', key: 'deband', label: 'Deband 去色帶斷層（暗部／天空）', min: 0, max: 100 },
+  { group: 'restore', key: 'dering', label: '去振鈴／蚊式雜訊（字幕與邊緣）', min: 0, max: 100 },
+  { group: 'detail', key: 'texture', label: '紋理 Texture（微細節）', min: 0, max: 100 },
+  { group: 'detail', key: 'clarity', label: '清晰度 Clarity（局部對比）', min: 0, max: 100 },
+  { group: 'detail', key: 'dehaze', label: '去朦朧 Dehaze（通透度）', min: 0, max: 100 },
+  { group: 'detail', key: 'hdrEnhance', label: '類 HDR 光影增強（暗部＋高光）', min: 0, max: 100 },
+  { group: 'detail', key: 'grain', label: '電影微顆粒 Film Grain', min: 0, max: 30, format: (v) => `${v}%` },
+  { group: 'color', key: 'vibrance', label: '自然飽和度 Vibrance', min: -50, max: 50, format: fmtSigned },
+  { group: 'color', key: 'contrast', label: '對比度 Contrast', min: -50, max: 50, format: fmtSigned },
+  { group: 'color', key: 'exposure', label: '曝光補償 Exposure', min: -50, max: 50, format: fmtSigned },
+  { group: 'color', key: 'gamma', label: '伽瑪曲線 Gamma（中間調）', min: -50, max: 50, format: fmtSigned },
+  { group: 'color', key: 'temperature', label: '色溫白平衡（冷藍 ↔ 暖黃）', min: -50, max: 50, format: fmtSigned },
+  { group: 'color', key: 'tint', label: '色調校正 Tint（綠 ↔ 洋紅）', min: -50, max: 50, format: fmtSigned }
 ]
 
 const SCALERS: Array<{ id: ScalerAlgorithm; label: string }> = [
   { id: 'none', label: '關閉' },
   { id: 'artcnn_c4f16', label: 'ArtCNN C4F16 (標準)' },
   { id: 'artcnn_c4f32', label: 'ArtCNN C4F32 (極致)' },
+  { id: 'anime4k_artcnn', label: 'A4K+ArtCNN (雙階段)' },
   { id: 'fsrcnnx', label: 'FSRCNNX (真人 CNN)' },
-  { id: 'anime4k_cnn', label: 'Anime4K (動畫 CNN)' },
+  { id: 'anime4k_cnn', label: 'Anime4K (單階段)' },
   { id: 'rtx_vsr', label: 'RTX VSR (硬體直通)' }
 ]
 
@@ -510,6 +535,7 @@ export function createUpscalerPanel(
       const nextScaler = lastScaler === 'rtx_vsr' ? 'artcnn_c4f16' : lastScaler
       ctrl.updateParams({
         scaler: nextScaler,
+        antiRinging: true,
         chromaUpscale: true,
         sharpness: currentState.params.sharpness > 0 ? currentState.params.sharpness : 32
       })
@@ -567,9 +593,35 @@ export function createUpscalerPanel(
   }
   panel.appendChild(presetsWrap)
 
-  // 自訂分頁內容
+  // 自訂分頁內容（分組折疊設計：超解析度與銳化 / 片源修復 / 細節與光影 / 色彩校準與輸出）
   const customWrap = document.createElement('div')
   customWrap.className = 'tvbox-up-custom'
+
+  const makeGroup = (titleText: string, defaultOpen: boolean): HTMLDivElement => {
+    const details = document.createElement('details')
+    details.className = 'tvbox-up-group'
+    details.open = defaultOpen
+    const summary = document.createElement('summary')
+    summary.textContent = titleText
+    const body = document.createElement('div')
+    body.className = 'tvbox-up-group-body'
+    details.appendChild(summary)
+    details.appendChild(body)
+    customWrap.appendChild(details)
+    return body
+  }
+
+  const grpSr = makeGroup('超解析度與銳化', true)
+  const grpRestore = makeGroup('片源修復（降噪／去色帶／去振鈴）', false)
+  const grpDetail = makeGroup('細節與光影（HDR／顆粒）', false)
+  const grpColor = makeGroup('色彩校準與輸出（黑位／色溫／SMAA）', false)
+
+  const groupBodies: Record<SliderGroup, HTMLDivElement> = {
+    sr: grpSr,
+    restore: grpRestore,
+    detail: grpDetail,
+    color: grpColor
+  }
 
   const scalerSec = document.createElement('div')
   const scalerLabel = document.createElement('div')
@@ -591,7 +643,7 @@ export function createUpscalerPanel(
   }
   scalerSec.appendChild(scalerLabel)
   scalerSec.appendChild(scalerRow)
-  customWrap.appendChild(scalerSec)
+  grpSr.appendChild(scalerSec)
 
   const sliderInputs = new Map<SliderDef['key'], HTMLInputElement>()
   const sliderValEls = new Map<SliderDef['key'], HTMLSpanElement>()
@@ -623,17 +675,21 @@ export function createUpscalerPanel(
 
     row.appendChild(top)
     row.appendChild(input)
-    customWrap.appendChild(row)
+    groupBodies[def.group].appendChild(row)
     sliderInputs.set(def.key, input)
     sliderValEls.set(def.key, val)
   }
 
-  const toggles = document.createElement('div')
-  toggles.className = 'tvbox-up-toggles'
-
   const makeToggle = (
     text: string,
-    key: 'temporalDenoise' | 'chromaUpscale' | 'smaa' | 'oklabProtect' | 'dither'
+    key:
+      | 'temporalDenoise'
+      | 'antiRinging'
+      | 'chromaUpscale'
+      | 'expandRange'
+      | 'smaa'
+      | 'oklabProtect'
+      | 'dither'
   ): { wrap: HTMLLabelElement; input: HTMLInputElement } => {
     const wrap = document.createElement('label')
     wrap.className = 'tvbox-up-toggle'
@@ -650,17 +706,32 @@ export function createUpscalerPanel(
     wrap.appendChild(span)
     return { wrap, input }
   }
-  const temporalToggle = makeToggle('時域防閃爍', 'temporalDenoise')
+
+  const srToggles = document.createElement('div')
+  srToggles.className = 'tvbox-up-toggles'
+  const antiRingingToggle = makeToggle('抗振鈴縮放', 'antiRinging')
   const chromaToggle = makeToggle('色度邊緣重建', 'chromaUpscale')
-  const smaaToggle = makeToggle('3-Pass SMAA', 'smaa')
+  srToggles.appendChild(antiRingingToggle.wrap)
+  srToggles.appendChild(chromaToggle.wrap)
+  grpSr.appendChild(srToggles)
+
+  const restoreToggles = document.createElement('div')
+  restoreToggles.className = 'tvbox-up-toggles'
+  const temporalToggle = makeToggle('時域防閃爍', 'temporalDenoise')
+  restoreToggles.appendChild(temporalToggle.wrap)
+  grpRestore.appendChild(restoreToggles)
+
+  const colorToggles = document.createElement('div')
+  colorToggles.className = 'tvbox-up-toggles'
+  const expandRangeToggle = makeToggle('黑位擴展 (16-235)', 'expandRange')
   const oklabToggle = makeToggle('Oklab 保護', 'oklabProtect')
+  const smaaToggle = makeToggle('3-Pass SMAA', 'smaa')
   const ditherToggle = makeToggle('TPDF 抑色帶', 'dither')
-  toggles.appendChild(temporalToggle.wrap)
-  toggles.appendChild(chromaToggle.wrap)
-  toggles.appendChild(smaaToggle.wrap)
-  toggles.appendChild(oklabToggle.wrap)
-  toggles.appendChild(ditherToggle.wrap)
-  customWrap.appendChild(toggles)
+  colorToggles.appendChild(expandRangeToggle.wrap)
+  colorToggles.appendChild(oklabToggle.wrap)
+  colorToggles.appendChild(smaaToggle.wrap)
+  colorToggles.appendChild(ditherToggle.wrap)
+  grpColor.appendChild(colorToggles)
 
   panel.appendChild(customWrap)
   container.appendChild(panel)
@@ -709,11 +780,13 @@ export function createUpscalerPanel(
         ? 'ArtCNN C4F16'
         : currentState.params.scaler === 'artcnn_c4f32'
           ? 'ArtCNN C4F32 極致'
-          : currentState.params.scaler === 'fsrcnnx'
-            ? 'FSRCNNX x2 CNN'
-            : currentState.params.scaler === 'anime4k_cnn'
-              ? 'Anime4K CNN'
-              : 'RTX VSR 硬體直通'
+          : currentState.params.scaler === 'anime4k_artcnn'
+            ? 'A4K+ArtCNN 雙階段'
+            : currentState.params.scaler === 'fsrcnnx'
+              ? 'FSRCNNX x2 CNN'
+              : currentState.params.scaler === 'anime4k_cnn'
+                ? 'Anime4K CNN'
+                : 'RTX VSR 硬體直通'
     qSr.card.classList.toggle('active', srOn)
     qSr.sub.textContent = srOn ? `已開啟 · ${srName}` : '已關閉'
 
@@ -735,7 +808,9 @@ export function createUpscalerPanel(
       if (valEl) valEl.textContent = def.format ? def.format(v) : String(v)
     }
     temporalToggle.input.checked = currentState.params.temporalDenoise
+    antiRingingToggle.input.checked = currentState.params.antiRinging
     chromaToggle.input.checked = currentState.params.chromaUpscale
+    expandRangeToggle.input.checked = currentState.params.expandRange
     smaaToggle.input.checked = currentState.params.smaa
     oklabToggle.input.checked = currentState.params.oklabProtect
     ditherToggle.input.checked = currentState.params.dither
