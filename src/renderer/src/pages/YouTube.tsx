@@ -6,11 +6,43 @@ import type { YouTubeResolveResult, YtDlpStatus } from '@shared/types'
 
 const YT_HOME = 'https://www.youtube.com/'
 const AUTO_INTERCEPT_KEY = 'tvbox:yt-auto-intercept-v1'
+const YT_BOOKMARKS_KEY = 'tvbox:yt-bookmarks-v1'
+
+interface YtBookmark {
+  url: string
+  title: string
+  isVideo: boolean
+  addedAt: number
+}
+
+function loadYtBookmarks(): YtBookmark[] {
+  try {
+    const raw = localStorage.getItem(YT_BOOKMARKS_KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    if (!Array.isArray(arr)) return []
+    return arr.filter(
+      (x): x is YtBookmark =>
+        Boolean(x) && typeof x.url === 'string' && typeof x.title === 'string'
+    )
+  } catch {
+    return []
+  }
+}
+
+function saveYtBookmarks(list: YtBookmark[]): void {
+  try {
+    localStorage.setItem(YT_BOOKMARKS_KEY, JSON.stringify(list))
+  } catch {
+    /* ignore */
+  }
+}
 
 interface ElectronWebviewElement extends HTMLElement {
   src: string
   partition: string
   getURL(): string
+  getTitle?(): string
   canGoBack(): boolean
   canGoForward(): boolean
   goBack(): void
@@ -58,6 +90,7 @@ export function YouTube(): JSX.Element {
 
   const [currentUrl, setCurrentUrl] = useState(YT_HOME)
   const [urlInput, setUrlInput] = useState(YT_HOME)
+  const [bookmarks, setBookmarks] = useState<YtBookmark[]>(() => loadYtBookmarks())
   const [autoIntercept, setAutoIntercept] = useState<boolean>(() => {
     try {
       return localStorage.getItem(AUTO_INTERCEPT_KEY) === '1'
@@ -286,6 +319,67 @@ export function YouTube(): JSX.Element {
     }
   }
 
+  /** 一鍵讀取剪貼簿中的 YouTube 網址並直接進入旗艦畫質播放 */
+  const handlePasteAndPlay = async (): Promise<void> => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim()
+      if (!clip) {
+        notify('剪貼簿是空的，請先在瀏覽器複製 YouTube 影片網址', 'info')
+        return
+      }
+      setUrlInput(clip)
+      if (isYouTubeVideoUrl(clip)) {
+        await launchEnhancedPlayer(clip)
+      } else if (/^https?:\/\/(www\.|m\.|music\.)?youtube\.com\//i.test(clip)) {
+        setResolved(null)
+        void webviewRef.current?.loadURL(clip)
+        notify('已開啟剪貼簿中的 YouTube 頁面', 'info')
+      } else {
+        notify('剪貼簿內容不是有效的 YouTube 網址', 'warn')
+      }
+    } catch {
+      notify('無法讀取剪貼簿，請改用 Ctrl+V 貼到網址列按 Enter', 'warn')
+    }
+  }
+
+  /** 收藏目前正在看／逛的 YouTube 影片或頻道至本機書籤列 */
+  const handleToggleBookmark = (): void => {
+    const targetUrl = resolved ? resolved.url : currentUrl
+    if (!targetUrl || targetUrl === YT_HOME) {
+      notify('請先點進某個頻道或影片再收藏', 'info')
+      return
+    }
+    const exists = bookmarks.some((b) => b.url === targetUrl)
+    if (exists) {
+      const next = bookmarks.filter((b) => b.url !== targetUrl)
+      setBookmarks(next)
+      saveYtBookmarks(next)
+      notify('已從本機書籤移除', 'info')
+      return
+    }
+    const rawTitle = resolved
+      ? resolved.title
+      : (webviewRef.current?.getTitle?.() || targetUrl).replace(/\s*-\s*YouTube$/i, '').trim()
+    const nextItem: YtBookmark = {
+      url: targetUrl,
+      title: rawTitle || 'YouTube 書籤',
+      isVideo: isYouTubeVideoUrl(targetUrl),
+      addedAt: Date.now()
+    }
+    const next = [nextItem, ...bookmarks].slice(0, 30)
+    setBookmarks(next)
+    saveYtBookmarks(next)
+    notify(`已收藏「${nextItem.title}」到本機書籤`, 'success')
+  }
+
+  const handleRemoveBookmark = (urlToRemove: string): void => {
+    const next = bookmarks.filter((b) => b.url !== urlToRemove)
+    setBookmarks(next)
+    saveYtBookmarks(next)
+  }
+
+  const activeUrl = resolved ? resolved.url : currentUrl
+  const isCurrentBookmarked = bookmarks.some((b) => b.url === activeUrl)
   const canPlayCurrent = isYouTubeVideoUrl(currentUrl) || isYouTubeVideoUrl(urlInput)
 
   return (
@@ -350,6 +444,17 @@ export function YouTube(): JSX.Element {
               ))}
             </select>
 
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={handleToggleBookmark}
+              title={isCurrentBookmarked ? '取消收藏此影片' : '收藏此影片到本機書籤'}
+              style={isCurrentBookmarked ? { color: '#f59e0b' } : undefined}
+            >
+              <Icon name="star" size={14} />
+              {isCurrentBookmarked ? '已收藏' : '收藏'}
+            </button>
+
             {resolved.subtitles.length > 0 ? (
               <select
                 className="input"
@@ -413,6 +518,27 @@ export function YouTube(): JSX.Element {
                 placeholder="貼上 YouTube 影片／Shorts／直播網址，或輸入關鍵字搜尋…"
               />
             </form>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={resolving || !ytDlp.ready}
+              onClick={() => void handlePasteAndPlay()}
+              title="讀取剪貼簿中的 YouTube 連結並直接以旗艦畫質播放（適合搭配 Chrome/Edge 複製連結）"
+            >
+              <Icon name="link" size={14} />
+              貼上並播放
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={handleToggleBookmark}
+              title={isCurrentBookmarked ? '從本機書籤移除目前頁面' : '收藏目前頻道或影片到本機書籤（免登入 Google）'}
+              style={isCurrentBookmarked ? { color: '#f59e0b' } : undefined}
+            >
+              <Icon name="star" size={14} />
+            </button>
 
             <button
               type="button"
@@ -486,6 +612,82 @@ export function YouTube(): JSX.Element {
           </>
         )}
       </div>
+
+      {/* 本機 YouTube 書籤列（免登入 Google 也能一鍵直達常看頻道與收藏影片） */}
+      {!resolved && bookmarks.length > 0 ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            overflowX: 'auto',
+            flexShrink: 0,
+            paddingBottom: 2
+          }}
+        >
+          <span style={{ fontSize: 11.5, opacity: 0.6, flexShrink: 0 }}>本機書籤：</span>
+          {bookmarks.map((bm) => (
+            <div
+              key={bm.url}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '3px 8px',
+                borderRadius: 999,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-subtle, rgba(128,128,128,0.08))',
+                fontSize: 12,
+                maxWidth: 220,
+                flexShrink: 0
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (bm.isVideo && ytDlp.ready) {
+                    void launchEnhancedPlayer(bm.url)
+                  } else {
+                    void webviewRef.current?.loadURL(bm.url)
+                  }
+                }}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  padding: 0,
+                  fontSize: 12
+                }}
+                title={bm.isVideo ? `點擊以旗艦畫質播放：${bm.title}` : `開啟頻道／頁面：${bm.title}`}
+              >
+                {bm.isVideo ? '▶ ' : '★ '}
+                {bm.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveBookmark(bm.url)}
+                title="移除書籤"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'inherit',
+                  opacity: 0.55,
+                  cursor: 'pointer',
+                  padding: '0 2px',
+                  fontSize: 12,
+                  lineHeight: 1
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {resolveError ? (
         <div

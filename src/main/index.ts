@@ -515,13 +515,6 @@ void app.whenReady().then(async () => {
     }
   )
 
-  // 為 YouTube 內嵌瀏覽頁設定標準桌面 Chrome User-Agent（移除 Electron 標記以正常登入 Google 帳號）
-  const ytSession = session.fromPartition('persist:youtube')
-  const chromeVer = process.versions.chrome || '130.0.0.0'
-  ytSession.setUserAgent(
-    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`
-  )
-
   registerIpc()
   await hydrate()
   // 裝完即用：一個配置源都沒有時（全新安裝）自動裝好內建訂閱並同步一次，
