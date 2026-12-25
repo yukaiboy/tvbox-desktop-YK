@@ -78,6 +78,13 @@ import {
 import { cancelActiveSniff } from './services/sniffer'
 import { exportBackup, importBackup } from './services/backup'
 import { flushStore } from './services/store'
+import {
+  cancelYtDlpDownload,
+  downloadYtDlp,
+  fetchYouTubeSubtitleVtt,
+  getYtDlpStatus,
+  resolveYouTubeUrl
+} from './services/youtube'
 
 // ── 資料目錄：跟著程式走，不寫 C 盤使用者目錄 ────────────────────────────────
 // 開發時是專案根下的 data/；打包後是 exe 同級的 data/（免安裝便攜形態）。
@@ -168,7 +175,9 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       // 必須關掉：渲染程序的頁面源是 file://，而海報圖與 m3u8 分片大多來自
       // 第三方 http(s) 站點，hls.js 用 XHR 拉分片時會被同源策略攔下。
-      webSecurity: false
+      webSecurity: false,
+      // 供 YouTube 內建瀏覽頁使用獨立持久化 <webview partition="persist:youtube">
+      webviewTag: true
     }
   })
 
@@ -457,6 +466,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.subConvertText, (_e, text: string, mode: SubZhMode) =>
     convertSubtitleText(text, mode)
   )
+
+  ipcMain.handle(IPC.ytDlpStatus, () => getYtDlpStatus())
+  ipcMain.handle(IPC.ytDlpDownload, () => downloadYtDlp())
+  ipcMain.handle(IPC.ytDlpCancel, () => cancelYtDlpDownload())
+  ipcMain.handle(IPC.ytResolve, (_e, url: string) => resolveYouTubeUrl(url))
+  ipcMain.handle(IPC.ytFetchSubtitle, (_e, url: string, convertToTw: boolean) =>
+    fetchYouTubeSubtitleVtt(url, convertToTw)
+  )
 }
 
 void app.whenReady().then(async () => {
@@ -496,6 +513,13 @@ void app.whenReady().then(async () => {
       }
       callback({ responseHeaders })
     }
+  )
+
+  // 為 YouTube 內嵌瀏覽頁設定標準桌面 Chrome User-Agent（移除 Electron 標記以正常登入 Google 帳號）
+  const ytSession = session.fromPartition('persist:youtube')
+  const chromeVer = process.versions.chrome || '130.0.0.0'
+  ytSession.setUserAgent(
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`
   )
 
   registerIpc()

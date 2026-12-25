@@ -20,6 +20,7 @@ export function Sidebar(): JSX.Element {
   const nav: NavDef[] = [
     { to: '/', label: '首頁', icon: 'home' },
     { to: '/search', label: '分類瀏覽', icon: 'grid' },
+    { to: '/youtube', label: 'YouTube', icon: 'play' },
     { to: '/live', label: '電視直播', icon: 'live' },
     { to: '/local', label: '本機播放', icon: 'file' },
     { to: '/library', label: '收藏與歷史', icon: 'star' },

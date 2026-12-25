@@ -34,7 +34,9 @@ import type {
   Site,
   SubZhMode,
   TestResult,
-  VodDetail
+  VodDetail,
+  YouTubeResolveResult,
+  YtDlpStatus
 } from '@shared/types'
 
 const api = {
@@ -222,6 +224,22 @@ const api = {
     pickFile: (): Promise<LocalSubtitleFile | null> => ipcRenderer.invoke(IPC.subPickFile),
     convertText: (text: string, mode: SubZhMode): Promise<string> =>
       ipcRenderer.invoke(IPC.subConvertText, text, mode)
+  },
+
+  youtube: {
+    ytDlpStatus: (): Promise<YtDlpStatus> => ipcRenderer.invoke(IPC.ytDlpStatus),
+    downloadYtDlp: (): Promise<YtDlpStatus> => ipcRenderer.invoke(IPC.ytDlpDownload),
+    cancelYtDlp: (): Promise<YtDlpStatus> => ipcRenderer.invoke(IPC.ytDlpCancel),
+    onYtDlpProgress: (cb: (status: YtDlpStatus) => void): (() => void) => {
+      const listener = (_e: unknown, status: YtDlpStatus): void => cb(status)
+      ipcRenderer.on(IPC.ytDlpProgress, listener)
+      return () => {
+        ipcRenderer.removeListener(IPC.ytDlpProgress, listener)
+      }
+    },
+    resolve: (url: string): Promise<YouTubeResolveResult> => ipcRenderer.invoke(IPC.ytResolve, url),
+    fetchSubtitle: (url: string, convertToTw: boolean): Promise<string> =>
+      ipcRenderer.invoke(IPC.ytFetchSubtitle, url, convertToTw)
   }
 }
 

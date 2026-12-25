@@ -95,7 +95,15 @@ export const IPC = {
   ocrRecognize: 'ocr:recognize',
   ocrShutdown: 'ocr:shutdown',
   subPickFile: 'sub:pick-file',
-  subConvertText: 'sub:convert-text'
+  subConvertText: 'sub:convert-text',
+
+  /** YouTube 旗艦畫質專區：yt-dlp 管理、高畫質串流與官方字幕解析 */
+  ytDlpStatus: 'youtube:ytdlp-status',
+  ytDlpDownload: 'youtube:ytdlp-download',
+  ytDlpCancel: 'youtube:ytdlp-cancel',
+  ytDlpProgress: 'youtube:ytdlp-progress',
+  ytResolve: 'youtube:resolve',
+  ytFetchSubtitle: 'youtube:fetch-subtitle'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

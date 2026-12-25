@@ -639,3 +639,48 @@ export interface LocalSubtitleFile {
   name: string
   content: string
 }
+
+/* ---------- YouTube 旗艦畫質專區 ---------- */
+
+export interface YtDlpStatus {
+  ready: boolean
+  path: string
+  source: 'bundled' | 'system' | 'none'
+  downloading: boolean
+  progress: number
+  downloadedBytes: number
+  totalBytes: number
+  error?: string
+}
+
+export interface YouTubeQualityOption {
+  id: string
+  label: string
+  height: number
+  fps: number
+  videoUrl: string
+  /** 1080p / 1440p / 4K DASH 獨立音訊軌（muxed 串流或直播為 undefined） */
+  audioUrl?: string
+  codec: string
+}
+
+export interface YouTubeSubtitleOption {
+  id: string
+  lang: string
+  label: string
+  url: string
+  isAuto: boolean
+  convertToTw: boolean
+}
+
+export interface YouTubeResolveResult {
+  id: string
+  url: string
+  title: string
+  channel: string
+  thumbnail: string
+  duration: number
+  isLive: boolean
+  qualities: YouTubeQualityOption[]
+  subtitles: YouTubeSubtitleOption[]
+}

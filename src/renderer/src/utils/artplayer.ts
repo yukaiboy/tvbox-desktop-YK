@@ -103,11 +103,20 @@ function makeM3u8Loader(referer?: string) {
 
 export interface ArtOptions {
   url: string
+  /** 獨立音訊軌（供 YouTube 1080p / 1440p / 4K DASH 雙軌同步播放） */
+  audioUrl?: string
+  /** 預設載入的外掛／官方字幕（WebVTT / SRT / ASS 內容） */
+  initialSubtitle?: { name: string; content: string }
   referer?: string
   accent?: string
   poster?: string
   /** 直播源通常沒有時長/倍速的意義 */
   live?: boolean
+}
+
+export type TvboxArtplayer = Artplayer & {
+  tvboxLoadSubtitle?: (name: string, content: string) => Promise<void>
+  tvboxClearSubtitle?: () => void
 }
 
 const PLAYER_PREFS_KEY = 'tvbox:player-prefs-v1'
@@ -149,7 +158,7 @@ function savePlayerPrefs(patch: Partial<PlayerPrefs>): void {
   }
 }
 
-export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
+export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer {
   const hls = isHls(opts.url)
   const playerPrefs = loadPlayerPrefs()
   const savedState = loadUpscaleState()
@@ -185,6 +194,18 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   let hidingManually = false
   let holdingFast = false
 
+  // 獨立音訊軌（YouTube 1080p / 1440p / 4K DASH 音視訊分離同步用）
+  let syncAudio: HTMLAudioElement | null = null
+  if (opts.audioUrl) {
+    syncAudio = document.createElement('audio')
+    syncAudio.crossOrigin = 'anonymous'
+    syncAudio.preload = 'auto'
+    syncAudio.src = opts.audioUrl
+    syncAudio.volume = playerPrefs.volume
+    syncAudio.muted = playerPrefs.muted
+    syncAudio.playbackRate = opts.live ? 1 : playerPrefs.playbackRate
+  }
+
   // 音量增益（Web Audio API GainNode + DynamicsCompressorNode 防爆音）
   let audioCtx: AudioContext | null = null
   let gainNode: GainNode | null = null
@@ -197,7 +218,8 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     try {
       if (!audioCtx) {
         audioCtx = new AudioContext()
-        const src = audioCtx.createMediaElementSource(art.video)
+        const targetMedia = syncAudio ?? art.video
+        const src = audioCtx.createMediaElementSource(targetMedia)
         const comp = audioCtx.createDynamicsCompressor()
         comp.threshold.value = -8
         comp.knee.value = 12
@@ -550,6 +572,69 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
       }
     })
 
+    const tvboxArt = art as TvboxArtplayer
+    tvboxArt.tvboxLoadSubtitle = async (name: string, content: string): Promise<void> => {
+      if (subtitleEngine) await subtitleEngine.loadExternalFile(name, content)
+    }
+    tvboxArt.tvboxClearSubtitle = (): void => {
+      subtitleEngine?.clearExternalFile()
+    }
+    if (opts.initialSubtitle) {
+      void subtitleEngine.loadExternalFile(opts.initialSubtitle.name, opts.initialSubtitle.content)
+    }
+
+    // YouTube DASH 雙軌同步：讓獨立音訊軌與主 <video> 精準對齊播放／暫停／拉進度／倍速／音量
+    if (syncAudio) {
+      const audioEl = syncAudio
+      const syncAudioTime = (force = false): void => {
+        const vt = art.video.currentTime
+        if (!Number.isFinite(vt)) return
+        const drift = Math.abs(audioEl.currentTime - vt)
+        if (force || drift > 0.085) {
+          try {
+            audioEl.currentTime = vt
+          } catch {
+            /* 尚未 metadata ready 時忽略 */
+          }
+        }
+      }
+      const syncAudioPlay = (): void => {
+        syncAudioTime(false)
+        audioEl.playbackRate = art.playbackRate || 1
+        audioEl.volume = art.volume
+        audioEl.muted = art.muted
+        if (audioEl.paused && !art.video.paused) {
+          void audioEl.play().catch(() => undefined)
+        }
+      }
+      art.on('video:play', syncAudioPlay)
+      art.on('video:playing', syncAudioPlay)
+      art.on('video:pause', () => audioEl.pause())
+      art.on('video:waiting', () => audioEl.pause())
+      art.on('video:ended', () => audioEl.pause())
+      art.on('video:seeking', () => syncAudioTime(true))
+      art.on('video:seeked', () => {
+        syncAudioTime(true)
+        if (!art.video.paused) void audioEl.play().catch(() => undefined)
+      })
+      art.on('video:timeupdate', () => {
+        if (!art.video.paused) {
+          syncAudioTime(false)
+          if (audioEl.paused && art.video.readyState >= 3) {
+            void audioEl.play().catch(() => undefined)
+          }
+        }
+      })
+      art.on('video:ratechange', () => {
+        audioEl.playbackRate = art.playbackRate || 1
+      })
+      art.on('video:volumechange', () => {
+        audioEl.volume = art.volume
+        audioEl.muted = art.muted
+      })
+      if (!art.video.paused) syncAudioPlay()
+    }
+
     // 快捷鍵增強：H 一鍵隱藏控制列；長按右方向鍵（→）臨時 3× 快進，放開恢復原速
     const speedBadge = document.createElement('div')
     speedBadge.textContent = '3× 快進中'
@@ -725,6 +810,11 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
 
   art.on('destroy', () => {
     clearSleepTimer()
+    if (syncAudio) {
+      syncAudio.pause()
+      syncAudio.src = ''
+      syncAudio = null
+    }
     if (audioCtx) {
       void audioCtx.close().catch(() => undefined)
       audioCtx = null
