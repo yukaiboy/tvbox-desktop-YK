@@ -28,7 +28,7 @@ export default function App(): JSX.Element {
     return (
       <div className="boot">
         <div className="boot-logo">T</div>
-        <div className="boot-text">正在加载本地配置…</div>
+        <div className="boot-text">正在載入本地配置…</div>
       </div>
     )
   }
@@ -59,7 +59,7 @@ export default function App(): JSX.Element {
   )
 }
 
-/** 首次启动：还没有任何配置源，直接引导到配置页而不是给一个空壳 */
+/** 首次啟動：還沒有任何配置源，直接引導到配置頁而不是給一個空殼 */
 function FirstRun(): JSX.Element {
   const presets = useApp((s) => s.presets)
   const addPreset = useApp((s) => s.addPreset)
@@ -69,23 +69,23 @@ function FirstRun(): JSX.Element {
     <div className="page">
       <div className="first-run">
         <div className="first-run-logo">T</div>
-        <h1 className="first-run-title">欢迎使用 TVBox Desktop</h1>
+        <h1 className="first-run-title">歡迎使用 TVBox Desktop</h1>
         <p className="first-run-desc">
-          这是一个纯白极简的 Windows 影视聚合客户端。软件本身不提供任何内容，
-          请先添加一个 JSON 配置源（订阅地址或本地配置文件），之后即可聚合搜索、多线路选集播放。
+          這是一個純白極簡的 Windows 影視聚合用戶端。軟體本身不提供任何內容，
+          請先新增一個 JSON 配置源（訂閱地址或本地設定檔），之後即可聚合搜尋、多線路選集播放。
         </p>
         <div className="first-run-actions">
           <NavLink to="/settings" className="btn btn-primary">
-            前往添加配置源
+            前往新增配置源
           </NavLink>
           <NavLink to="/sites" className="btn">
-            查看影视源
+            檢視影視源
           </NavLink>
         </div>
 
         {presets.length ? (
           <div className="first-run-presets">
-            <div className="first-run-presets-title">或者一键添加内置推荐订阅</div>
+            <div className="first-run-presets-title">或者一鍵新增內建推薦訂閱</div>
             {presets.map((preset) => (
               <div className="preset-row" key={preset.id}>
                 <div className="grow">
@@ -93,8 +93,8 @@ function FirstRun(): JSX.Element {
                   <div className="list-row-sub">{preset.desc}</div>
                 </div>
                 <span className="tag tag-outline">
-                  {preset.siteCount} 个站点
-                  {preset.liveCount ? ` · ${preset.liveCount} 个直播源` : ''}
+                  {preset.siteCount} 個站點
+                  {preset.liveCount ? ` · ${preset.liveCount} 個直播源` : ''}
                 </span>
                 <button
                   type="button"
@@ -107,7 +107,7 @@ function FirstRun(): JSX.Element {
                   }}
                 >
                   {busy === preset.id ? <span className="spin" /> : <Icon name="plus" size={13} />}
-                  添加
+                  新增
                 </button>
               </div>
             ))}
@@ -118,22 +118,22 @@ function FirstRun(): JSX.Element {
           <div className="first-run-step">
             <span className="first-run-num">1</span>
             <div>
-              <b>添加配置源</b>
-              <div className="text-3 fs-12">填入订阅 URL，或选择一个本地 .json 配置文件</div>
+              <b>新增配置源</b>
+              <div className="text-3 fs-12">填入訂閱 URL，或選擇一個本地 .json 設定檔</div>
             </div>
           </div>
           <div className="first-run-step">
             <span className="first-run-num">2</span>
             <div>
-              <b>启用影视源</b>
-              <div className="text-3 fs-12">在「影视源」页测试连通性，关掉速度慢或失效的站点</div>
+              <b>啟用影視源</b>
+              <div className="text-3 fs-12">在「影視源」頁測試連通性，關掉速度慢或失效的站點</div>
             </div>
           </div>
           <div className="first-run-step">
             <span className="first-run-num">3</span>
             <div>
-              <b>搜索并播放</b>
-              <div className="text-3 fs-12">顶部搜索框回车即可同时查询全部站点</div>
+              <b>搜尋並播放</b>
+              <div className="text-3 fs-12">頂部搜尋框回車即可同時查詢全部站點</div>
             </div>
           </div>
         </div>

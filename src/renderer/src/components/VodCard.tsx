@@ -3,10 +3,10 @@ import type { Vod } from '@shared/types'
 import { Poster } from '@/components/Poster'
 
 /**
- * 一张影片卡。搜索结果和首页内容位共用。
+ * 一張影片卡。搜尋結果和首頁內容位共用。
  *
- * 首页内容位给的是各站自己的原始列表（没有做跨站同名合并），所以这里
- * `alternatives` / `allSiteKeys` 都是可选的——没有就不显示「N 个源」那个标签。
+ * 首頁內容位給的是各站自己的原始列表（沒有做跨站同名合併），所以這裡
+ * `alternatives` / `allSiteKeys` 都是可選的——沒有就不顯示「N 個源」那個標籤。
  */
 export function VodCard({
   vod
@@ -34,8 +34,8 @@ export function VodCard({
           {vod.siteName}
         </span>
         {altCount > 1 ? (
-          <span className="tag tag-accent" title={`可切换片源：${(vod.alternatives ?? []).map((a) => a.siteName).join('、')}`}>
-            {altCount} 个源
+          <span className="tag tag-accent" title={`可切換片源：${(vod.alternatives ?? []).map((a) => a.siteName).join('、')}`}>
+            {altCount} 個源
           </span>
         ) : null}
       </div>

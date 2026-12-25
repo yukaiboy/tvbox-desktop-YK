@@ -1,8 +1,8 @@
 /**
- * 单色线性图标集。
+ * 單色線性圖示集。
  *
- * 全部用 currentColor 描边，因此跟随所在容器的文字颜色走——侧栏激活项会自动变成强调色，
- * 不需要为每个状态各准备一套图标。统一 24×24 视窗、1.6 线宽、圆头圆角。
+ * 全部用 currentColor 描邊，因此跟隨所在容器的文字顏色走——側欄啟用項會自動變成強調色，
+ * 不需要為每個狀態各準備一套圖示。統一 24×24 視窗、1.6 線寬、圓頭圓角。
  */
 
 export type IconName =
@@ -166,7 +166,7 @@ const PATHS: Record<IconName, JSX.Element> = {
       <path d="M8.5 21h7M12 17v4" />
     </>
   ),
-  // AI 相关：一颗四角星，和别的线性图标一个粗细
+  // AI 相關：一顆四角星，和別的線性圖示一個粗細
   sparkle: (
     <>
       <path d="M11 3.2 12.8 8.7 18.3 10.5 12.8 12.3 11 17.8 9.2 12.3 3.7 10.5 9.2 8.7z" />
@@ -177,7 +177,7 @@ const PATHS: Record<IconName, JSX.Element> = {
 
 interface IconProps {
   name: IconName
-  /** 边长，默认 18px（侧栏与按钮的常见尺寸） */
+  /** 邊長，預設 18px（側欄與按鈕的常見尺寸） */
   size?: number
   className?: string
   strokeWidth?: number

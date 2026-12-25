@@ -1,5 +1,5 @@
 @echo off
-rem 打开 TVBox 开发模式（vite dev + 热更新，改 src 立即生效）。
-rem 这也是 DSH「打开程序」插件面板里那个 ▶ 要跑的东西。
+rem 開啟 TVBox 開發模式（vite dev + 熱更新，改 src 立即生效）。
+rem 這也是 DSH「開啟程式」外掛面板裡那個 ▶ 要跑的東西。
 cd /d "%~dp0"
 call npm run dev

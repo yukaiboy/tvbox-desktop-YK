@@ -6,7 +6,7 @@ import { Icon } from '@/components/icons'
 import { detailKey, findSourceGroup, libraryKey, toFavoriteInput, useApp } from '@/store/useApp'
 import { pickPlayableLine } from '@/utils/media'
 
-/** 从列表页/收藏/历史里先凑出来的一份「已知信息」，用来把详情页的头几秒填满 */
+/** 從列表頁/收藏/歷史裡先湊出來的一份「已知資訊」，用來把詳情頁的頭幾秒填滿 */
 interface PreviewInfo {
   name: string
   pic?: string
@@ -28,8 +28,8 @@ export function Detail(): JSX.Element {
   const toggleFavorite = useApp((s) => s.toggleFavorite)
 
   /**
-   * 从搜索页点进来时数据在 search.results，从分类浏览点进来时在 browse.results。
-   * 两个都要看，否则分类浏览进来的详情页既拿不到片源列表、也没有可用的已知信息。
+   * 從搜尋頁點進來時資料在 search.results，從分類瀏覽點進來時在 browse.results。
+   * 兩個都要看，否則分類瀏覽進來的詳情頁既拿不到片源列表、也沒有可用的已知資訊。
    */
   const crossResults = useMemo(() => {
     const hasSite = (rs: typeof searchResults): boolean => rs.some((r) => r.siteKey === siteKey)
@@ -52,11 +52,11 @@ export function Detail(): JSX.Element {
   const [reversed, setReversed] = useState(false)
 
   /**
-   * 点进来的那张卡上其实已经有片名、海报、备注了 —— 先拿它把详情页画出来。
+   * 點進來的那張卡上其實已經有片名、海報、備註了 —— 先拿它把詳情頁畫出來。
    *
-   * 详情要等一到三秒（一个站点一次请求），以前这段时间只有一个转圈，
-   * 页面看上去像卡住了。搜索/分类的结果、收藏、观看历史都留着这些字段，
-   * 按优先级找一遍；都没有（比如直接刷新详情页）才回退到骨架屏。
+   * 詳情要等一到三秒（一個站點一次請求），以前這段時間只有一個轉圈，
+   * 頁面看上去像卡住了。搜尋/分類的結果、收藏、觀看歷史都留著這些欄位，
+   * 按優先順序找一遍；都沒有（比如直接重新整理詳情頁）才回退到骨架屏。
    */
   const preview = useMemo<PreviewInfo | null>(() => {
     for (const r of crossResults) {
@@ -89,7 +89,7 @@ export function Detail(): JSX.Element {
     loadDetail(siteKey, vodId)
       .then((d) => {
         if (!alive) return
-        // 默认选中第一条「地址看起来能直接播」的线路，避免落到分享页上黑屏
+        // 預設選中第一條「地址看起來能直接播」的線路，避免落到分享頁上黑屏
         setLineIndex(pickPlayableLine(d.lines))
         setLoading(false)
       })
@@ -111,8 +111,8 @@ export function Detail(): JSX.Element {
   )
 
   /**
-   * 同一部影片的全部片源。搜索结果里归一化片名相同的就是同一部，
-   * 当前这条永远排在第一个（即使它没出现在搜索结果里）。
+   * 同一部影片的全部片源。搜尋結果裡歸一化片名相同的就是同一部，
+   * 當前這條永遠排在第一個（即使它沒出現在搜尋結果裡）。
    */
   const sources = useMemo(() => {
     if (!detail) return []
@@ -151,15 +151,15 @@ export function Detail(): JSX.Element {
               {preview?.remarks ? <span className="tag tag-outline">{preview.remarks}</span> : null}
             </div>
             <div className="detail-pending">
-              <span className="spin" /> 正在获取线路与剧集…
+              <span className="spin" /> 正在獲取線路與劇集…
             </div>
           </div>
         </div>
 
         <div className="section">
           <div className="section-head">
-            <div className="section-title">选集</div>
-            <span className="text-3 fs-12">正在获取剧集列表…</span>
+            <div className="section-title">選集</div>
+            <span className="text-3 fs-12">正在獲取劇集列表…</span>
           </div>
           <div className="episode-grid">
             {Array.from({ length: 24 }, (_, i) => (
@@ -176,13 +176,13 @@ export function Detail(): JSX.Element {
       <div className="page">
         <div className="page-head">
           <div>
-            <div className="page-title">影片详情</div>
+            <div className="page-title">影片詳情</div>
             <div className="page-sub">{site?.name ?? siteKey}</div>
           </div>
         </div>
         <EmptyState
           icon={<Icon name="alert" size={26} />}
-          title="获取详情失败"
+          title="獲取詳情失敗"
           desc={error}
           actions={
             <>
@@ -190,7 +190,7 @@ export function Detail(): JSX.Element {
                 返回
               </button>
               <Link className="btn" to="/sites">
-                检查影视源
+                檢查影視源
               </Link>
             </>
           }
@@ -239,7 +239,7 @@ export function Detail(): JSX.Element {
             <div className="detail-crew">
               {detail.vod_director ? (
                 <div>
-                  <span className="text-3">导演</span> {detail.vod_director}
+                  <span className="text-3">導演</span> {detail.vod_director}
                 </div>
               ) : null}
               {detail.vod_actor ? (
@@ -254,7 +254,7 @@ export function Detail(): JSX.Element {
             <div className={`detail-desc ${descOpen ? 'open' : ''}`}>
               {detail.vod_content}
               <button type="button" className="detail-desc-toggle" onClick={() => setDescOpen((v) => !v)}>
-                {descOpen ? '收起' : '展开'}
+                {descOpen ? '收起' : '展開'}
               </button>
             </div>
           ) : null}
@@ -280,23 +280,23 @@ export function Detail(): JSX.Element {
                 {favorited ? '已收藏' : '收藏'}
               </button>
               <span className="text-3 fs-12">
-                共 {detail.lines.length} 条线路，{detail.lines.reduce((n, l) => n + l.episodes.length, 0)} 个剧集
+                共 {detail.lines.length} 條線路，{detail.lines.reduce((n, l) => n + l.episodes.length, 0)} 個劇集
               </span>
             </div>
           ) : (
             <div className="banner banner-warn" style={{ marginTop: 8 }}>
-              这个站点没有返回可播放的剧集地址，换一个来源试试。
+              這個站點沒有返回可播放的劇集地址，換一個來源試試。
             </div>
           )}
 
           {sources.length > 1 ? (
             <div className="detail-alts">
-              <span className="text-3 fs-12">还有 {sources.length - 1} 个片源</span>
+              <span className="text-3 fs-12">還有 {sources.length - 1} 個片源</span>
               <Link className="detail-alts-jump" to="#source-picker" onClick={(e) => {
                 e.preventDefault()
                 document.getElementById('source-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
               }}>
-                在下面选一个片源
+                在下面選一個片源
               </Link>
             </div>
           ) : null}
@@ -306,9 +306,9 @@ export function Detail(): JSX.Element {
       {sources.length > 1 ? (
         <div className="section" id="source-picker">
           <div className="section-head">
-            <div className="section-title">选择片源</div>
+            <div className="section-title">選擇片源</div>
             <span className="text-3 fs-12">
-              同一部影片在 {sources.length} 个站点上都有，点一下换源，选集进度会重新加载
+              同一部影片在 {sources.length} 個站點上都有，點一下換源，選集進度會重新載入
             </span>
           </div>
           <div className="source-list">
@@ -325,15 +325,15 @@ export function Detail(): JSX.Element {
                       {active ? <span className="tag tag-accent">正在看</span> : null}
                     </div>
                     <div className="source-sub">
-                      {v.vod_remarks || (active ? '当前来源' : '点一下切到这个来源')}
+                      {v.vod_remarks || (active ? '當前來源' : '點一下切到這個來源')}
                       {v.vod_name && v.vod_name !== detail.vod_name ? (
-                        <span className="source-alias">该源片名：{v.vod_name}</span>
+                        <span className="source-alias">該源片名：{v.vod_name}</span>
                       ) : null}
                     </div>
                   </div>
                   {active ? null : (
                     <span className="source-go">
-                      切换 <Icon name="chevron-right" size={13} />
+                      切換 <Icon name="chevron-right" size={13} />
                     </span>
                   )}
                 </>
@@ -359,7 +359,7 @@ export function Detail(): JSX.Element {
       {detail.lines.length ? (
         <div className="section">
           <div className="section-head">
-            <div className="section-title">选集</div>
+            <div className="section-title">選集</div>
             <button type="button" className="btn btn-sm" onClick={() => setReversed((v) => !v)}>
               <Icon name="filter" size={13} /> {reversed ? '正序' : '倒序'}
             </button>

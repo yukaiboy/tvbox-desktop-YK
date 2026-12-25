@@ -12,8 +12,8 @@ import type {
 import { fetchJson } from './http'
 
 /**
- * 配置解析层：同时吃 TVBox 兼容方言与本项目简洁方言。
- * 设计原则是「只做覆盖不做新增语义」——扩展字段对安卓 TVBox 无副作用。
+ * 配置解析層：同時吃 TVBox 相容方言與本專案簡潔方言。
+ * 設計原則是「只做覆蓋不做新增語義」——擴充套件欄位對安卓 TVBox 無副作用。
  */
 
 const STRING_TYPE_MAP: Record<string, SiteType> = {
@@ -21,7 +21,7 @@ const STRING_TYPE_MAP: Record<string, SiteType> = {
   maccms: 3,
   apple: 3,
   apples: 3,
-  '苹果cms': 3,
+  '蘋果cms': 3,
   api: 4,
   json: 4,
   html: 1,
@@ -35,7 +35,7 @@ const STRING_TYPE_MAP: Record<string, SiteType> = {
   other: 2
 }
 
-/** 稳定短哈希，用于在没有 key 时生成站点标识 */
+/** 穩定短雜湊，用於在沒有 key 時生成站點標識 */
 function shortHash(input: string): string {
   let h = 0x811c9dc5
   for (let i = 0; i < input.length; i++) {
@@ -64,12 +64,12 @@ function normalizeType(raw: unknown, api: string, rules?: HtmlRules): SiteType {
       if (mapped !== undefined) return mapped
       const asNum = Number(key)
       if (Number.isInteger(asNum) && asNum >= 0 && asNum <= 4) return asNum as SiteType
-      // 配置里明确写了类型但我们不认识：如实标成「未知」，
-      // 不要偷偷降级成 type=4（CMS 变体），否则 UI 会给出错误的可用性承诺。
+      // 配置裡明確寫了型別但我們不認識：如實標成「未知」，
+      // 不要偷偷降級成 type=4（CMS 變體），否則 UI 會給出錯誤的可用性承諾。
       return 2
     }
   }
-  // 完全没有类型信息时才按内容猜测
+  // 完全沒有型別資訊時才按內容猜測
   if (rules && (rules.list || rules.search)) return 1
   if (/provide\/vod|api\.php|\/vod\//i.test(api)) return 3
   if (api) return 4
@@ -158,17 +158,17 @@ export function normalizeSite(input: unknown, ctx: SiteNormalizeContext): Site |
   }
   if (!Object.keys(site.header ?? {}).length) delete site.header
 
-  // 桌面端不支持的能力，显式标注原因，UI 上灰显而不是静默丢弃
+  // 桌面端不支援的能力，顯式標註原因，UI 上灰顯而不是靜默丟棄
   if (!site.api || /^(proxy|assets|file|clan|to):/i.test(site.api)) {
-    site.unsupported = '该站点依赖内置 Spider 或本地资源，桌面端无法直接请求'
+    site.unsupported = '該站點依賴內建 Spider 或本地資源，桌面端無法直接請求'
     site.searchable = false
     site.quickSearch = false
   } else if (type === 0) {
-    site.unsupported = '需要配套 Spider（jar/dex），桌面端无法运行'
+    site.unsupported = '需要配套 Spider（jar/dex），桌面端無法執行'
     site.searchable = false
     site.quickSearch = false
   } else if (type === 2) {
-    site.unsupported = '未知站点类型，暂不支持'
+    site.unsupported = '未知站點型別，暫不支援'
     site.searchable = false
     site.quickSearch = false
   }
@@ -227,7 +227,7 @@ function normalizeHeaderRules(raw: unknown): HeaderRule[] {
     .filter((x): x is HeaderRule => x !== null)
 }
 
-/** 把任意一份配置 JSON 归一化成内部结构 */
+/** 把任意一份配置 JSON 歸一化成內部結構 */
 export function parseConfig(rawInput: unknown, ctx: SiteNormalizeContext): ParsedConfig {
   const raw = (rawInput ?? {}) as Record<string, any>
   const ext = (raw.tvboxDesktop ?? {}) as Record<string, any>
@@ -267,7 +267,7 @@ export function parseConfig(rawInput: unknown, ctx: SiteNormalizeContext): Parse
   }
 }
 
-/** 拉取（或读取本地）一份配置源，返回归一化结果 */
+/** 拉取（或讀取本地）一份配置源，返回歸一化結果 */
 export async function loadConfigSource(
   source: Pick<ConfigSource, 'id' | 'name' | 'url' | 'kind'>,
   timeout = 20

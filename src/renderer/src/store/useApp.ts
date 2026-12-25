@@ -24,16 +24,16 @@ export interface Toast {
   text: string
 }
 
-/** 收藏与历史都以 `${siteKey}::${vodId}` 为主键：同一部片换源后剧集地址不同，进度不能通用 */
+/** 收藏與歷史都以 `${siteKey}::${vodId}` 為主鍵：同一部片換源後劇集地址不同，進度不能通用 */
 export const libraryKey = (siteKey: string, vodId: string): string => `${siteKey}::${vodId}`
 
-/** 上一次已经提示过的直播源失败签名，用来避免每次进直播页都重复弹同一条警告 */
+/** 上一次已經提示過的直播源失敗簽名，用來避免每次進直播頁都重複彈同一條警告 */
 let lastLiveWarn = ''
 
 export type FavoriteInput = Omit<FavoriteItem, 'addedAt'>
 export type HistoryInput = Omit<HistoryItem, 'updatedAt'>
 
-/** 把一条影片记录转成收藏项，省得每个页面各写一遍字段映射 */
+/** 把一條影片記錄轉成收藏項，省得每個頁面各寫一遍欄位對映 */
 export function toFavoriteInput(
   vod: Pick<Vod, 'siteKey' | 'siteName' | 'vod_id' | 'vod_name' | 'vod_pic' | 'vod_remarks' | 'vod_score'>
 ): FavoriteInput {
@@ -48,30 +48,30 @@ export function toFavoriteInput(
   }
 }
 
-/** 一次聚合搜索的完整状态；离开页面再回来时结果还在 */
+/** 一次聚合搜尋的完整狀態；離開頁面再回來時結果還在 */
 export interface SearchSession {
   wd: string
   running: boolean
   total: number
   done: number
   results: SiteSearchResult[]
-  /** 参与搜索的站点 key，用于筛选 chips */
+  /** 參與搜尋的站點 key，用於篩選 chips */
   scope: string[]
   error?: string
 }
 
-/** 聚合视图里的一条：同名影片可能来自多个站点 */
+/** 聚合檢視裡的一條：同名影片可能來自多個站點 */
 export interface MergedVod extends Vod {
-  /** 拥有这部影片的全部站点 key（第一个是代表） */
+  /** 擁有這部影片的全部站點 key（第一個是代表） */
   allSiteKeys: string[]
-  /** 除了代表之外，其它可切换的站点 */
+  /** 除了代表之外，其它可切換的站點 */
   alternatives: Vod[]
 }
 
 /**
- * 搜索的批次号。React 的 StrictMode 会把副作用跑两遍，界面上的「清空再搜」
- * 也可能连发两次；旧的一批必须彻底闭嘴，否则它晚一步返回的空结果会把新一批
- * 的真实结果盖掉。
+ * 搜尋的批次號。React 的 StrictMode 會把副作用跑兩遍，介面上的「清空再搜」
+ * 也可能連發兩次；舊的一批必須徹底閉嘴，否則它晚一步返回的空結果會把新一批
+ * 的真實結果蓋掉。
  */
 let searchRunId = 0
 
@@ -84,16 +84,16 @@ const emptySearch = (): SearchSession => ({
   scope: []
 })
 
-/** 分类浏览的一次会话（大类 + 子分类 + 已经翻到第几页 + 累积的结果） */
+/** 分類瀏覽的一次會話（大類 + 子分類 + 已經翻到第幾頁 + 累積的結果） */
 export interface BrowseSession {
   bucket: string
-  /** 选中的子分类名，空串表示「全部」 */
+  /** 選中的子分類名，空串表示「全部」 */
   sub: string
   page: number
   pageCount: number
-  /** 正在加载第一页 */
+  /** 正在載入第一頁 */
   running: boolean
-  /** 正在追加下一页 */
+  /** 正在追加下一頁 */
   loadingMore: boolean
   results: SiteSearchResult[]
   error?: string
@@ -110,30 +110,30 @@ const emptyBrowse = (): BrowseSession => ({
 })
 
 /**
- * 站点集合一变（同步订阅 / 启停站点），分类目录和当前浏览结果就作废。
- * 主进程那份 classCache 是按站点 key 存的，换源后 key 不同会自然失效；
- * 但渲染进程这份 categories 是个数组，不清掉的话 Search.tsx 里
- * `if (categories.length || categoriesLoading) return` 那道守卫
- * 会让目录一直停在上一套分类上 —— 表现就是「子分类只剩几个」。
+ * 站點集合一變（同步訂閱 / 啟停站點），分類目錄和當前瀏覽結果就作廢。
+ * 主程序那份 classCache 是按站點 key 存的，換源後 key 不同會自然失效；
+ * 但渲染程序這份 categories 是個陣列，不清掉的話 Search.tsx 裡
+ * `if (categories.length || categoriesLoading) return` 那道守衛
+ * 會讓目錄一直停在上一套分類上 —— 表現就是「子分類只剩幾個」。
  */
 const staleCatalog = () => ({
   categories: [],
   categoriesLoading: false,
   browse: emptyBrowse(),
-  /** 换了配置源 / 改了启用开关，首页内容位也得重拉（主进程那边缓存也清了） */
+  /** 換了配置源 / 改了啟用開關，首頁內容位也得重拉（主程序那邊快取也清了） */
   home: [] as HomeSection[],
   homeLoaded: false
 })
 
-/** 同 searchRunId：连点两个分类时，先发起的那一批要闭嘴 */
+/** 同 searchRunId：連點兩個分類時，先發起的那一批要閉嘴 */
 let browseRunId = 0
 
 /**
- * 后台预取的下一页。
+ * 後臺預取的下一頁。
  *
- * 实测首屏 5 个站点并发拉一页要 3~4 秒；等用户滚到底才发请求就是干等 3 秒。
- * 所以首屏一画完就把下一页悄悄拉好，滚到那里直接用现成的。
- * key 里带上 bucket/sub/page，换分类或换子分类就对不上，自然作废。
+ * 實測首屏 5 個站點並行拉一頁要 3~4 秒；等使用者滾到底才發請求就是乾等 3 秒。
+ * 所以首屏一畫完就把下一頁悄悄拉好，滾到那裡直接用現成的。
+ * key 裡帶上 bucket/sub/page，換分類或換子分類就對不上，自然作廢。
  */
 let browsePrefetch: { key: string; promise: Promise<CategoryPage> } | null = null
 
@@ -141,18 +141,18 @@ function prefetchKey(bucket: string, sub: string, page: number): string {
   return `${bucket}::${sub}::${page}`
 }
 
-/** 悄悄拉下一页。已经到底、或者同一页已经在飞，就什么都不做 */
+/** 悄悄拉下一頁。已經到底、或者同一頁已經在飛，就什麼都不做 */
 function startBrowsePrefetch(bucket: string, sub: string, page: number, pageCount: number): void {
   if (!bucket || page < 1 || page > pageCount) return
   const key = prefetchKey(bucket, sub, page)
   if (browsePrefetch?.key === key) return
   const promise = window.api.category.browse(bucket, sub, page)
-  // 预取失败不弹提示：用户还没滚到那儿，真翻页时会再走一次正常流程并如实报错
+  // 預取失敗不彈提示：使用者還沒滾到那兒，真翻頁時會再走一次正常流程並如實報錯
   promise.catch(() => undefined)
   browsePrefetch = { key, promise }
 }
 
-/** 取走预取好的那一页；没有或对不上就返回 null，调用方自己发请求 */
+/** 取走預取好的那一頁；沒有或對不上就返回 null，呼叫方自己發請求 */
 function takeBrowsePrefetch(
   bucket: string,
   sub: string,
@@ -169,9 +169,9 @@ export function detailKey(siteKey: string, vodId: string): string {
 }
 
 /**
- * 片名与关键词的贴合度，越小越靠前。
- * 只按「有几个源」排会把《庆余年之帝王业》排到《庆余年第一季》前面，
- * 所以要先用关键词贴合度兜住相关性，再让源多的胜出。
+ * 片名與關鍵詞的貼合度，越小越靠前。
+ * 只按「有幾個源」排會把《慶餘年之帝王業》排到《慶餘年第一季》前面，
+ * 所以要先用關鍵詞貼合度兜住相關性，再讓源多的勝出。
  */
 function matchRank(name: string, keyword: string): number {
   const n = normalizeName(name)
@@ -184,9 +184,9 @@ function matchRank(name: string, keyword: string): number {
 }
 
 /**
- * 同一个站点可能对同一部影片返回好几条（国语版 / 粤语版 / 重复收录），
- * 这里每个站点只留一条：先看信息全不全，再优先用最干净的那个片名，
- * 免得卡片上顶着「庆余年第二季粤语」这种带了后缀的标题。
+ * 同一個站點可能對同一部影片返回好幾條（國語版 / 粵語版 / 重複收錄），
+ * 這裡每個站點只留一條：先看資訊全不全，再優先用最乾淨的那個片名，
+ * 免得卡片上頂著「慶餘年第二季粵語」這種帶了字尾的標題。
  */
 function collapseBySite(list: Vod[]): Vod[] {
   const sorted = [...list].sort((a, b) => {
@@ -206,10 +206,10 @@ function collapseBySite(list: Vod[]): Vod[] {
 }
 
 /**
- * 把各站点的结果按归一化片名合并成「一部影片一条」。
+ * 把各站點的結果按歸一化片名合併成「一部影片一條」。
  *
- * 代表条目取信息最全的那条（有海报 > 有备注 > 有评分），所以合并后的卡片
- * 不会因为先到的站点没给海报就变成灰块。
+ * 代表條目取資訊最全的那條（有海報 > 有備註 > 有評分），所以合併後的卡片
+ * 不會因為先到的站點沒給海報就變成灰塊。
  */
 export function mergeResults(
   results: SiteSearchResult[],
@@ -217,8 +217,8 @@ export function mergeResults(
     keyword?: string
     filterCommentary?: boolean
     /**
-     * 上一轮已经上屏的顺序（归一化片名 → 名次），只有分类浏览翻页时会传。
-     * 传了就把老卡片原样排在前面、新一页的追在后面。
+     * 上一輪已經上屏的順序（歸一化片名 → 名次），只有分類瀏覽翻頁時會傳。
+     * 傳了就把老卡片原樣排在前面、新一頁的追在後面。
      */
     previousOrder?: Map<string, number>
   } = {}
@@ -263,15 +263,15 @@ export function mergeResults(
     return a.vod_name.localeCompare(b.vod_name, 'zh-CN')
   })
 
-  // 翻页时保住已经上屏的顺序。
+  // 翻頁時保住已經上屏的順序。
   //
-  // 上面那个排序的第一关键字是「有几个源」，而新一页里和第一页同名的条目会并进
-  // 已有的组、把它的源数抬高，于是那一组整块跳到最前面 —— 实测加载第 2 页时
-  // 开头从「法医秦明之龙番往事 / 黑岛监狱 / 兰香如故」变成「惩罚者2026 /
-  // 蜂鸟行动 / 热血部落」，看起来就是「一加载下一页全部刷新」。
+  // 上面那個排序的第一關鍵字是「有幾個源」，而新一頁裡和第一頁同名的條目會並進
+  // 已有的組、把它的源數抬高，於是那一組整塊跳到最前面 —— 實測載入第 2 頁時
+  // 開頭從「法醫秦明之龍番往事 / 黑島監獄 / 蘭香如故」變成「懲罰者2026 /
+  // 蜂鳥行動 / 熱血部落」，看起來就是「一載入下一頁全部重新整理」。
   //
-  // 所以翻页时分成两拨：上一轮已经在屏幕上的按原名次排前面，新出来的按自己
-  // 的名次追在后面。搜索不传 previousOrder（那边本来就希望好结果往上浮）。
+  // 所以翻頁時分成兩撥：上一輪已經在螢幕上的按原名次排前面，新出來的按自己
+  // 的名次追在後面。搜尋不傳 previousOrder（那邊本來就希望好結果往上浮）。
   const previous = options.previousOrder
   if (previous?.size) {
     const known: MergedVod[] = []
@@ -294,10 +294,10 @@ export function mergeResults(
 }
 
 /**
- * 详情页用的「同一部影片的全部片源」。
+ * 詳情頁用的「同一部影片的全部片源」。
  *
- * 直接用搜索结果里归一化片名相同的条目，并保证当前正在看的这一条在里面
- * （即使它的片名和搜索结果差几个字，也不会把自己弄丢）。
+ * 直接用搜尋結果裡歸一化片名相同的條目，並保證當前正在看的這一條在裡面
+ * （即使它的片名和搜尋結果差幾個字，也不會把自己弄丟）。
  */
 export function findSourceGroup(
   results: SiteSearchResult[],
@@ -314,7 +314,7 @@ export function findSourceGroup(
         if (filterCommentary && isCommentary(vod.vod_name, vod.type_name)) continue
         if (normalizeName(vod.vod_name) !== target) continue
         const prev = picked.get(vod.siteKey)
-        // 每个站点只留一条：正在看的这条永远保留，其余取信息更全的
+        // 每個站點只留一條：正在看的這條永遠保留，其餘取資訊更全的
         const isCurrent = vod.siteKey === current.siteKey && vod.vod_id === current.vodId
         const prevIsCurrent = prev?.vod_id === current.vodId
         if (!prev || isCurrent || (!prevIsCurrent && scoreCandidate(vod) > scoreCandidate(prev))) {
@@ -326,7 +326,7 @@ export function findSourceGroup(
 
   const out = [...picked.values()]
 
-  // 当前这条即便没出现在搜索结果里（比如直接从收藏点进来），也要在最前面
+  // 當前這條即便沒出現在搜尋結果裡（比如直接從收藏點進來），也要在最前面
   const currentIndex = out.findIndex(
     (v) => v.siteKey === current.siteKey && v.vod_id === current.vodId
   )
@@ -362,30 +362,30 @@ interface AppState {
   /** 正在同步中的配置源 id */
   syncing: Record<string, boolean>
   toasts: Toast[]
-  /** 内置推荐订阅（首启页与设置页展示，点一下才添加） */
+  /** 內建推薦訂閱（首啟頁與設定頁展示，點一下才新增） */
   presets: SourcePresetInfo[]
 
   search: SearchSession
-  /** 详情缓存，key 由 detailKey() 生成 */
+  /** 詳情快取，key 由 detailKey() 生成 */
   details: Record<string, VodDetail>
 
-  /** 分类目录（各站点分类归并后的大类） */
+  /** 分類目錄（各站點分類歸併後的大類） */
   categories: CategoryBucket[]
   categoriesLoading: boolean
   browse: BrowseSession
 
-  /** 电视直播：所有配置源里的频道合并后的结果 */
+  /** 電視直播：所有配置源裡的頻道合併後的結果 */
   live: LiveResult | null
   liveLoading: boolean
 
-  /** 收藏与观看历史（历史已按片名合并成「一部剧一条」） */
+  /** 收藏與觀看歷史（歷史已按片名合併成「一部劇一條」） */
   favorites: FavoriteItem[]
   history: HistoryGroup[]
 
-  /** 首页内容位（一行一个源 / 一个分类） */
+  /** 首頁內容位（一行一個源 / 一個分類） */
   home: HomeSection[]
   homeLoading: boolean
-  /** 这一轮启动有没有拉过首页内容位（Home.tsx 用它决定要不要自动触发） */
+  /** 這一輪啟動有沒有拉過首頁內容位（Home.tsx 用它決定要不要自動觸發） */
   homeLoaded: boolean
 
   init: () => Promise<void>
@@ -411,10 +411,10 @@ interface AppState {
   removeFavorite: (key: string) => Promise<void>
   clearFavorites: () => Promise<void>
   recordHistory: (entry: HistoryInput) => Promise<void>
-  /** key 是 HistoryGroup.key（归一化片名），删掉这部片在所有源上的记录 */
+  /** key 是 HistoryGroup.key（歸一化片名），刪掉這部片在所有源上的記錄 */
   removeHistory: (key: string) => Promise<void>
   clearHistory: () => Promise<void>
-  /** 拉首页内容位；force=true 时连主进程的 10 分钟缓存一起绕过 */
+  /** 拉首頁內容位；force=true 時連主程序的 10 分鐘快取一起繞過 */
   loadHome: (force?: boolean) => Promise<void>
   notify: (text: string, kind?: Toast['kind']) => void
   dismiss: (id: number) => void
@@ -500,8 +500,8 @@ export const useApp = create<AppState>((set, get) => ({
       set((s) => ({
         sources: s.sources.map((x) => (x.id === id ? updated : x))
       }))
-      if (updated.error) get().notify(`「${updated.name}」同步失败：${updated.error}`, 'danger')
-      else get().notify(`「${updated.name}」同步完成，${updated.siteCount} 个站点`, 'success')
+      if (updated.error) get().notify(`「${updated.name}」同步失敗：${updated.error}`, 'danger')
+      else get().notify(`「${updated.name}」同步完成，${updated.siteCount} 個站點`, 'success')
       await get().refreshSites()
     } catch (err) {
       get().notify((err as Error).message, 'danger')
@@ -517,7 +517,7 @@ export const useApp = create<AppState>((set, get) => ({
   async syncAll() {
     const ids = get().sources.filter((s) => s.enabled).map((s) => s.id)
     if (!ids.length) {
-      get().notify('没有已启用的配置源', 'warn')
+      get().notify('沒有已啟用的配置源', 'warn')
       return
     }
     set({ syncing: Object.fromEntries(ids.map((id) => [id, true])) })
@@ -527,8 +527,8 @@ export const useApp = create<AppState>((set, get) => ({
         sources: s.sources.map((x) => results.find((r) => r.id === x.id) ?? x)
       }))
       const failed = results.filter((r) => r.error)
-      if (failed.length) get().notify(`${results.length - failed.length} 个成功，${failed.length} 个失败`, 'warn')
-      else get().notify(`已同步 ${results.length} 个配置源`, 'success')
+      if (failed.length) get().notify(`${results.length - failed.length} 個成功，${failed.length} 個失敗`, 'warn')
+      else get().notify(`已同步 ${results.length} 個配置源`, 'success')
       await get().refreshSites()
     } catch (err) {
       get().notify((err as Error).message, 'danger')
@@ -564,9 +564,9 @@ export const useApp = create<AppState>((set, get) => ({
     const keyword = (wd ?? '').trim()
     if (!keyword) return
     const runId = ++searchRunId
-    // 先把上一次搜索停掉，否则它还会继续往结果里塞数据
+    // 先把上一次搜尋停掉，否則它還會繼續往結果裡塞資料
     await window.api.search.cancel()
-    // cancel() 是异步的，这期间可能又发起了新的一批，那这一批就该直接放弃
+    // cancel() 是非同步的，這期間可能又發起了新的一批，那這一批就該直接放棄
     if (runId !== searchRunId) return
     set({
       search: { wd: keyword, running: true, total: 0, done: 0, results: [], scope: sites ?? [] }
@@ -601,14 +601,14 @@ export const useApp = create<AppState>((set, get) => ({
     } catch (err) {
       if (runId !== searchRunId) return
       set((s) => ({ search: { ...s.search, running: false, error: (err as Error).message } }))
-      get().notify(`搜索失败：${(err as Error).message}`, 'danger')
+      get().notify(`搜尋失敗：${(err as Error).message}`, 'danger')
     } finally {
       off()
     }
   },
 
   clearSearch() {
-    // 让还在路上的那一批结果作废
+    // 讓還在路上的那一批結果作廢
     searchRunId++
     set({ search: emptySearch() })
   },
@@ -629,13 +629,13 @@ export const useApp = create<AppState>((set, get) => ({
       set({ categories, categoriesLoading: false })
     } catch (err) {
       set({ categoriesLoading: false })
-      get().notify(`读取分类目录失败：${(err as Error).message}`, 'danger')
+      get().notify(`讀取分類目錄失敗：${(err as Error).message}`, 'danger')
     }
   },
 
   async browseCategory(bucket, sub = '') {
     const runId = ++browseRunId
-    // 换分类就把手上那份预取作废
+    // 換分類就把手上那份預取作廢
     browsePrefetch = null
     set({ browse: { ...emptyBrowse(), bucket, sub, running: true } })
     try {
@@ -651,12 +651,12 @@ export const useApp = create<AppState>((set, get) => ({
           results: page.results
         }
       }))
-      // 首屏已经上屏了，趁用户看第一页的时候把下一页拉好
+      // 首屏已經上屏了，趁使用者看第一頁的時候把下一頁拉好
       startBrowsePrefetch(bucket, sub, page.page + 1, page.pageCount)
     } catch (err) {
       if (runId !== browseRunId) return
       set((s) => ({ browse: { ...s.browse, running: false, error: (err as Error).message } }))
-      get().notify(`加载「${bucket}」失败：${(err as Error).message}`, 'danger')
+      get().notify(`載入「${bucket}」失敗：${(err as Error).message}`, 'danger')
     }
   },
 
@@ -666,20 +666,20 @@ export const useApp = create<AppState>((set, get) => ({
     if (current.page >= current.pageCount) return
     const runId = browseRunId
     const next = current.page + 1
-    // 进入新一页前先清掉上一次的失败标记，否则界面上的「重试」会一直是错误态
+    // 進入新一頁前先清掉上一次的失敗標記，否則介面上的「重試」會一直是錯誤態
     set((s) => ({ browse: { ...s.browse, loadingMore: true, error: undefined } }))
     try {
-      // 首屏之后我们已经在后台把这一页拉好了，直接取现成的；没取到才自己发请求
+      // 首屏之後我們已經在後臺把這一頁拉好了，直接取現成的；沒取到才自己發請求
       const page =
         takeBrowsePrefetch(current.bucket, current.sub, next) ??
         window.api.category.browse(current.bucket, current.sub, next)
       const resolved = await page
       if (runId !== browseRunId) return
       set((s) => {
-        // 同一个站点在新的页码上返回整批重复内容时（有些站点翻页是假的），
-        // 用 siteKey + vod_id 去重，免得界面上出现两遍同样的卡片。
-        // 注意是「把新一页接到旧列表后面」，不是用新一页整个替换掉——
-        // 替换的话页面上永远只有最后一页那几条。
+        // 同一個站點在新的頁碼上返回整批重複內容時（有些站點翻頁是假的），
+        // 用 siteKey + vod_id 去重，免得介面上出現兩遍同樣的卡片。
+        // 注意是「把新一頁接到舊列表後面」，不是用新一頁整個替換掉——
+        // 替換的話頁面上永遠只有最後一頁那幾條。
         const seen = new Set(
           s.browse.results.flatMap((r) => r.list.map((v) => `${r.siteKey}::${v.vod_id}`))
         )
@@ -699,7 +699,7 @@ export const useApp = create<AppState>((set, get) => ({
           }
         }
       })
-      // 接着把下下页也拉好，这样一路往下滚都是一次到位
+      // 接著把下下頁也拉好，這樣一路往下滾都是一次到位
       startBrowsePrefetch(
         current.bucket,
         current.sub,
@@ -709,10 +709,10 @@ export const useApp = create<AppState>((set, get) => ({
     } catch (err) {
       if (runId !== browseRunId) return
       const message = (err as Error).message
-      // 页码不前进，所以自动加载必须靠 error 停下来：否则哨兵一直在视口里就会
-      // 无限重试同一页，把站点打爆、界面也一直转圈。
+      // 頁碼不前進，所以自動載入必須靠 error 停下來：否則哨兵一直在視口裡就會
+      // 無限重試同一頁，把站點打爆、介面也一直轉圈。
       set((s) => ({ browse: { ...s.browse, loadingMore: false, error: message } }))
-      get().notify(`加载下一页失败：${message}`, 'danger')
+      get().notify(`載入下一頁失敗：${message}`, 'danger')
     }
   },
 
@@ -724,10 +724,10 @@ export const useApp = create<AppState>((set, get) => ({
 
   async loadLive(force = false) {
     if (get().liveLoading) return
-    // 这里刻意不拿内存里的 live 当缓存直接返回：主进程那份缓存会在配置源变动时
-    // 作废，渲染进程这份不会。之前写成 `if (!force && get().live) return`，
-    // 结果同步完新订阅再进电视直播，看到的还是上一个源的分组，只有重启才好。
-    // 现在每次进页面都问一次主进程，它缓存还新鲜时就是一个来回的 IPC，很便宜。
+    // 這裡刻意不拿記憶體裡的 live 當快取直接返回：主程序那份快取會在配置源變動時
+    // 作廢，渲染程序這份不會。之前寫成 `if (!force && get().live) return`，
+    // 結果同步完新訂閱再進電視直播，看到的還是上一個源的分組，只有重新啟動才好。
+    // 現在每次進頁面都問一次主程序，它快取還新鮮時就是一個來回的 IPC，很便宜。
     set({ liveLoading: true })
     try {
       const live = await window.api.live.load(force)
@@ -735,17 +735,17 @@ export const useApp = create<AppState>((set, get) => ({
       const bad = live.sources.filter((s) => s.error)
       const sig = bad.map((s) => `${s.name}:${s.error}`).join('|')
       if (bad.length) {
-        // 同一个错误只说一次，否则每次进直播页都弹一遍
+        // 同一個錯誤只說一次，否則每次進直播頁都彈一遍
         if (sig !== lastLiveWarn) {
           lastLiveWarn = sig
-          get().notify(`${bad.length} 个直播源没拉到频道：${bad[0].error}`, 'warn')
+          get().notify(`${bad.length} 個直播源沒拉到頻道：${bad[0].error}`, 'warn')
         }
       } else {
         lastLiveWarn = ''
       }
     } catch (err) {
       set({ liveLoading: false })
-      get().notify(`读取直播源失败：${(err as Error).message}`, 'danger')
+      get().notify(`讀取直播源失敗：${(err as Error).message}`, 'danger')
     }
   },
 
@@ -784,7 +784,7 @@ export const useApp = create<AppState>((set, get) => ({
   async clearHistory() {
     await window.api.library.clearHistory()
     await get().loadLibrary()
-    get().notify('观看历史已清空', 'success')
+    get().notify('觀看歷史已清空', 'success')
   },
 
   async loadHome(force = false) {
@@ -793,10 +793,10 @@ export const useApp = create<AppState>((set, get) => ({
     try {
       const home = await window.api.home.sections(force)
       set({ home, homeLoading: false, homeLoaded: true })
-      if (force) get().notify(`内容位已刷新（${home.length} 行）`, 'success')
+      if (force) get().notify(`內容位已重新整理（${home.length} 行）`, 'success')
     } catch (err) {
       set({ homeLoading: false, homeLoaded: true })
-      get().notify(`首页内容位拉取失败：${(err as Error).message}`, 'danger')
+      get().notify(`首頁內容位拉取失敗：${(err as Error).message}`, 'danger')
     }
   },
 
@@ -811,7 +811,7 @@ export const useApp = create<AppState>((set, get) => ({
   }
 }))
 
-/** 把设置里的强调色与密度写到根节点，CSS 变量驱动全局 */
+/** 把設定裡的強調色與密度寫到根節點，CSS 變數驅動全域性 */
 function applyTheme(settings: AppSettings): void {
   const root = document.documentElement
   if (settings.accent) {
@@ -821,7 +821,7 @@ function applyTheme(settings: AppSettings): void {
   root.dataset.density = settings.density
 }
 
-/** 简单调暗/调亮 hex 颜色 */
+/** 簡單調暗/調亮 hex 顏色 */
 function shade(hex: string, percent: number): string {
   const m = /^#?([\da-f]{6})$/i.exec(hex.trim())
   if (!m) return hex

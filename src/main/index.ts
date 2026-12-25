@@ -45,12 +45,12 @@ import {
 } from './services/sources'
 import { flushStore } from './services/store'
 
-// ── 数据目录：跟着程序走，不写 C 盘用户目录 ────────────────────────────────
-// 开发时是项目根下的 data/；打包后是 exe 同级的 data/（免安装便携形态）。
-// 必须在 app ready 之前调用，否则 Chromium 已经把缓存写进默认的 userData 了。
+// ── 資料目錄：跟著程式走，不寫 C 盤使用者目錄 ────────────────────────────────
+// 開發時是專案根下的 data/；打包後是 exe 同級的 data/（免安裝便攜形態）。
+// 必須在 app ready 之前呼叫，否則 Chromium 已經把快取寫進預設的 userData 了。
 const DATA_DIR = join(app.isPackaged ? dirname(app.getPath('exe')) : app.getAppPath(), 'data')
 
-/** 把老版本留在默认 userData 里的 store 文件搬过来，避免升级后配置丢失 */
+/** 把老版本留在預設 userData 裡的 store 檔案搬過來，避免升級後配置丟失 */
 function migrateLegacyData(legacy: string): void {
   if (legacy === DATA_DIR) return
   for (const name of ['settings', 'sources', 'sites']) {
@@ -60,7 +60,7 @@ function migrateLegacyData(legacy: string): void {
     try {
       copyFileSync(from, to)
     } catch {
-      // 搬不动就算了，用默认值重建
+      // 搬不動就算了，用預設值重建
     }
   }
 }
@@ -70,11 +70,11 @@ function redirectUserData(): void {
   try {
     mkdirSync(DATA_DIR, { recursive: true })
     app.setPath('userData', DATA_DIR)
-    // 缓存单独放一层，让 data/ 根目录只剩我们自己的几个 json
+    // 快取單獨放一層，讓 data/ 根目錄只剩我們自己的幾個 json
     app.setPath('sessionData', join(DATA_DIR, 'session'))
   } catch (err) {
-    // 建不出来（比如装到了只读位置）就退回默认目录，至少保证程序能启动
-    console.error('[data] 无法切到便携数据目录，继续用默认目录：', err)
+    // 建不出來（比如裝到了只讀位置）就退回預設目錄，至少保證程式能啟動
+    console.error('[data] 無法切到便攜資料目錄，繼續用預設目錄：', err)
     return
   }
   migrateLegacyData(legacy)
@@ -92,7 +92,7 @@ async function createWindow(): Promise<void> {
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    // 纯白风格：先把底色刷白，避免启动瞬间的黑屏闪烁
+    // 純白風格：先把底色刷白，避免啟動瞬間的黑屏閃爍
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
@@ -100,15 +100,15 @@ async function createWindow(): Promise<void> {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      // 必须关掉：渲染进程的页面源是 file://，而海报图与 m3u8 分片大多来自
-      // 第三方 http(s) 站点，hls.js 用 XHR 拉分片时会被同源策略拦下。
+      // 必須關掉：渲染程序的頁面源是 file://，而海報圖與 m3u8 分片大多來自
+      // 第三方 http(s) 站點，hls.js 用 XHR 拉分片時會被同源策略攔下。
       webSecurity: false
     }
   })
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
 
-  // 窗口尺寸记忆：拖动时防抖 400ms 再落盘，避免频繁写文件
+  // 視窗尺寸記憶：拖曳時防抖 400ms 再落盤，避免頻繁寫檔案
   let resizeTimer: NodeJS.Timeout | null = null
   mainWindow.on('resize', () => {
     if (resizeTimer) clearTimeout(resizeTimer)
@@ -119,7 +119,7 @@ async function createWindow(): Promise<void> {
     }, 400)
   })
 
-  // 外部链接一律交给系统浏览器，不在应用内开新窗口
+  // 外部連結一律交給系統瀏覽器，不在應用內開新視窗
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
     return { action: 'deny' }
@@ -146,16 +146,16 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.openExternal, async (_e, url: string) => {
-    if (!/^https?:\/\//i.test(url)) throw new Error('仅支持打开 http/https 链接')
+    if (!/^https?:\/\//i.test(url)) throw new Error('僅支援開啟 http/https 連結')
     await shell.openExternal(url)
   })
 
   ipcMain.handle(IPC.settingsGet, () => getSettings())
   ipcMain.handle(IPC.settingsSet, (_e, patch) => saveSettings(patch))
 
-  // 配置源一变，直播频道缓存和分类树缓存就作废：否则换完订阅再进「电视直播」
-  // 或「分类浏览」还会看到上一个源的分组 / 分类。
-  // 放在这里而不是 sources.ts 里，是因为 live.ts / category.ts 都依赖 sources.ts，反向 import 会成环。
+  // 配置源一變，直播頻道快取和分類樹快取就作廢：否則換完訂閱再進「電視直播」
+  // 或「分類瀏覽」還會看到上一個源的分組 / 分類。
+  // 放在這裡而不是 sources.ts 裡，是因為 live.ts / category.ts 都依賴 sources.ts，反向 import 會成環。
   ipcMain.handle(IPC.sourcesList, () => listSources())
   ipcMain.handle(IPC.sourcesAdd, async (_e, input) => {
     const result = await addSource(input)
@@ -194,7 +194,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.sourcesPickFile, async (): Promise<string | null> => {
     if (!mainWindow) return null
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: '选择配置文件',
+      title: '選擇設定檔',
       filters: [{ name: 'JSON 配置', extensions: ['json'] }],
       properties: ['openFile']
     })
@@ -216,7 +216,7 @@ function registerIpc(): void {
     IPC.searchRun,
     async (_e, wd: string, options?: SearchOptions): Promise<SearchResponse> => {
       return searchAll(wd, options ?? {}, (result, done, total) => {
-        // 边搜边推：界面可以先把已完成的站点铺出来，不必等最慢的那个
+        // 邊搜邊推：介面可以先把已完成的站點鋪出來，不必等最慢的那個
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC.searchProgress, { wd, done, total, result })
         }
@@ -283,13 +283,13 @@ function registerIpc(): void {
 void app.whenReady().then(async () => {
   app.setAppUserModelId('com.tvbox.desktop')
 
-  // 必须在建窗口之前跑完：系统代理指向一个没在监听的端口时（代理软件退出了、
-  // Windows 的代理开关还留着），Chromium 的每个请求都会 ERR_PROXY_CONNECTION_FAILED，
-  // 海报和视频全黑，而主进程的 Node fetch 不读系统代理所以看起来一切正常。
+  // 必須在建視窗之前跑完：系統代理指向一個沒在監聽的埠時（代理軟體退出了、
+  // Windows 的代理開關還留著），Chromium 的每個請求都會 ERR_PROXY_CONNECTION_FAILED，
+  // 海報和影片全黑，而主程序的 Node fetch 不讀系統代理所以看起來一切正常。
   await ensureReachableProxy()
 
-  // 房间号频道（huya:// / douyin://）换出来的 m3u8 带防盗链，
-  // 而 hls.js 没法自己设 Referer（forbidden header，会被静默忽略），只能在会话层补。
+  // 房間號頻道（huya:// / douyin://）換出來的 m3u8 帶防盜鏈，
+  // 而 hls.js 沒法自己設 Referer（forbidden header，會被靜默忽略），只能在會話層補。
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['*://*/*'] },
     (details, callback) => {
@@ -301,8 +301,8 @@ void app.whenReady().then(async () => {
 
   registerIpc()
   await hydrate()
-  // 装完即用：一个配置源都没有时（全新安装）自动装好内置订阅并同步一次，
-  // 用户打开就能搜、能看直播，不必先自己去找订阅地址。
+  // 裝完即用：一個配置源都沒有時（全新安裝）自動裝好內建訂閱並同步一次，
+  // 使用者開啟就能搜、能看直播，不必先自己去找訂閱地址。
   await ensureBundledSources()
   await createWindow()
 

@@ -29,8 +29,8 @@ async function writeOverrides(map: OverrideMap): Promise<void> {
 }
 
 /**
- * 汇总所有启用配置源的站点。
- * 去重规则：同名 key 以「配置源列表顺序在前」的为准（后面的源不覆盖前面的）。
+ * 彙總所有啟用配置源的站點。
+ * 去重規則：同名 key 以「配置源列表順序在前」的為準（後面的源不覆蓋前面的）。
  */
 export async function getSites(): Promise<Site[]> {
   const sources = await listSources()
@@ -89,7 +89,7 @@ export async function setSiteOrder(key: string, order: number): Promise<void> {
   await writeOverrides(map)
 }
 
-/** 合并全局 headers 规则与站点自身请求头 */
+/** 合併全域性 headers 規則與站點自身請求頭 */
 export async function resolveHeader(site: Site, url: string): Promise<Record<string, string>> {
   const sources = await listSources()
   const rules = sources
@@ -103,12 +103,12 @@ export async function resolveHeader(site: Site, url: string): Promise<Record<str
   }
 }
 
-/** 连通性测试：发一次最小请求，能解析出结果就算通 */
+/** 連通性測試：發一次最小請求，能解析出結果就算通 */
 export async function testSite(key: string): Promise<TestResult> {
   const site = await getSite(key)
-  if (!site) return { ok: false, ms: 0, message: '站点不存在' }
+  if (!site) return { ok: false, ms: 0, message: '站點不存在' }
   if (site.unsupported) return { ok: false, ms: 0, message: site.unsupported }
-  if (!site.api) return { ok: false, ms: 0, message: '站点未配置接口地址' }
+  if (!site.api) return { ok: false, ms: 0, message: '站點未配置介面地址' }
 
   const settings = await getSettings()
   const timeout = site.timeout ?? settings.timeout
@@ -121,46 +121,46 @@ export async function testSite(key: string): Promise<TestResult> {
       const text = await fetchText(url, { header, timeout })
       const payload = JSON.parse(text.replace(/^\uFEFF/, '').trim())
       if (!isCmsOk(payload)) {
-        return { ok: false, ms: Date.now() - start, message: `接口返回异常：${(payload as any).msg ?? 'code 非成功'}` }
+        return { ok: false, ms: Date.now() - start, message: `介面返回異常：${(payload as any).msg ?? 'code 非成功'}` }
       }
       const list = (payload as any).list
       const count = Array.isArray(list) ? list.length : 0
-      if (!count) return { ok: false, ms: Date.now() - start, message: '接口连通但未返回数据' }
+      if (!count) return { ok: false, ms: Date.now() - start, message: '介面連通但未返回資料' }
       const sample = String((list[0] as any)?.vod_name ?? '')
       await saveHealth(key, Date.now() - start)
-      return { ok: true, ms: Date.now() - start, message: `正常，返回 ${count} 条`, sample }
+      return { ok: true, ms: Date.now() - start, message: `正常，返回 ${count} 條`, sample }
     }
 
     if (site.type === 1) {
-      // 网页规则站：请求搜索地址，再用 rules.list 选择器验证页面结构是否还认得出来。
-      // 注意 rules.list 是 CSS 选择器而不是 URL，不能拿它去发请求。
+      // 網頁規則站：請求搜尋地址，再用 rules.list 選擇器驗證頁面結構是否還認得出來。
+      // 注意 rules.list 是 CSS 選擇器而不是 URL，不能拿它去發請求。
       const selector = site.rules?.list?.trim()
       const template = (site.rules?.search || site.api).trim()
-      const target = template.replace(/\{(wd|kw|key|keyword)\}/gi, encodeURIComponent('测试'))
+      const target = template.replace(/\{(wd|kw|key|keyword)\}/gi, encodeURIComponent('測試'))
       if (!/^https?:\/\//i.test(target)) {
-        return { ok: false, ms: 0, message: '网页规则站需要一个 http(s) 地址，当前地址不可请求' }
+        return { ok: false, ms: 0, message: '網頁規則站需要一個 http(s) 地址，當前地址不可請求' }
       }
       const header = await resolveHeader(site, target)
       const text = await fetchText(target, { header, timeout })
       const len = text.length
-      if (len < 50) return { ok: false, ms: Date.now() - start, message: '页面内容过短，可能被拦截' }
+      if (len < 50) return { ok: false, ms: Date.now() - start, message: '頁面內容過短，可能被攔截' }
       if (selector) {
         const count = cheerio.load(text)(selector).length
         if (!count) {
           return {
             ok: false,
             ms: Date.now() - start,
-            message: `页面可访问，但列表选择器「${selector}」没有匹配到节点，规则可能已失效`
+            message: `頁面可訪問，但列表選擇器「${selector}」沒有匹配到節點，規則可能已失效`
           }
         }
         await saveHealth(key, Date.now() - start)
-        return { ok: true, ms: Date.now() - start, message: `正常，匹配到 ${count} 个列表节点` }
+        return { ok: true, ms: Date.now() - start, message: `正常，匹配到 ${count} 個列表節點` }
       }
       await saveHealth(key, Date.now() - start)
-      return { ok: true, ms: Date.now() - start, message: `正常，页面 ${len} 字节` }
+      return { ok: true, ms: Date.now() - start, message: `正常，頁面 ${len} 位元組` }
     }
 
-    return { ok: false, ms: 0, message: site.unsupported ?? '该类型暂不支持测试' }
+    return { ok: false, ms: 0, message: site.unsupported ?? '該型別暫不支援測試' }
   } catch (err) {
     await saveHealth(key, -1)
     return { ok: false, ms: Date.now() - start, message: (err as Error).message }

@@ -9,7 +9,7 @@ import { createArt } from '@/utils/artplayer'
 
 type HealthMap = Record<string, LiveHealth>
 
-/** 一个频道整体的线路状态 */
+/** 一個頻道整體的線路狀態 */
 interface ChannelHealth {
   ok: number
   dead: number
@@ -45,16 +45,16 @@ export function Live(): JSX.Element {
   const [kw, setKw] = useState('')
   const [picked, setPicked] = useState<LiveChannelEntry | null>(null)
   const [lineIndex, setLineIndex] = useState(0)
-  // 每点一次频道就加一，用来触发「把播放器拉回视野」那个 effect。
-  // 不能拿 picked 当依赖：重复点同一个频道时 picked 的引用没变，effect 不会再跑。
+  // 每點一次頻道就加一，用來觸發「把播放器拉回視野」那個 effect。
+  // 不能拿 picked 當依賴：重複點同一個頻道時 picked 的引用沒變，effect 不會再跑。
   const [pickSeq, setPickSeq] = useState(0)
 
-  // 线路体检表：url -> 结果。用来优先播活的线路、把死频道藏起来
+  // 線路體檢表：url -> 結果。用來優先播活的線路、把死頻道藏起來
   const [health, setHealth] = useState<HealthMap>({})
   const [showDead, setShowDead] = useState(false)
   const [probing, setProbing] = useState(false)
   const [picking, setPicking] = useState(false)
-  /** 已经交给主进程探过的地址，避免每次切分组都重探一遍 */
+  /** 已經交給主程序探過的地址，避免每次切分組都重探一遍 */
   const warmedRef = useRef<Set<string>>(new Set())
 
   const stageWrapRef = useRef<HTMLDivElement | null>(null)
@@ -69,7 +69,7 @@ export function Live(): JSX.Element {
 
   const groups = live?.groups ?? []
 
-  // 频道列表换了（重新拉取过）就把「探过」的记录清掉，并把上次的体检结果读回来
+  // 頻道列表換了（重新拉取過）就把「探過」的記錄清掉，並把上次的體檢結果讀回來
   useEffect(() => {
     warmedRef.current = new Set()
     void window.api.live
@@ -78,7 +78,7 @@ export function Live(): JSX.Element {
       .catch(() => undefined)
   }, [live])
 
-  // 分组默认落在第一个（频道最多的那个）
+  // 分組預設落在第一個（頻道最多的那個）
   useEffect(() => {
     if (!groups.length) return
     if (group && groups.some((g) => g.name === group)) return
@@ -93,7 +93,7 @@ export function Live(): JSX.Element {
     return groups.find((g) => g.name === group)?.channels ?? []
   }, [groups, group, kw])
 
-  /** 某条线路的体检结果，用来在切线路的 chip 上打点 */
+  /** 某條線路的體檢結果，用來在切線路的 chip 上打點 */
   const urlHealth = useCallback(
     (target: string): LiveHealth | undefined => (isHttpUrl(target) ? health[target] : undefined),
     [health]
@@ -107,7 +107,7 @@ export function Live(): JSX.Element {
         setHealth(next)
         return next
       } catch (err) {
-        notify(`线路体检失败：${(err as Error).message}`, 'danger')
+        notify(`線路體檢失敗：${(err as Error).message}`, 'danger')
         return null
       }
     },
@@ -115,9 +115,9 @@ export function Live(): JSX.Element {
   )
 
   /**
-   * 后台预热：公开直播源里死链很多，与其等用户一条条点，不如一进分组就悄悄
-   * 把它们试出来 —— 死频道自动沉下去，能播的线路在点开前就标好。
-   * 只预热前 60 个频道，否则「地方频道」一个分组 247 个会探很久。
+   * 後臺預熱：公開直播源裡失效連結很多，與其等使用者一條條點，不如一進分組就悄悄
+   * 把它們試出來 —— 死頻道自動沉下去，能播的線路在點開前就標好。
+   * 只預熱前 60 個頻道，否則「地方頻道」一個分組 247 個會探很久。
    */
   const warm = useCallback(
     async (list: LiveChannelEntry[]): Promise<void> => {
@@ -128,7 +128,7 @@ export function Live(): JSX.Element {
       for (const u of urls) warmedRef.current.add(u)
       setProbing(true)
       try {
-        // 主进程单次上限 60 条，这里再分小批，避免把同一条 CDN 打限速
+        // 主程序單次上限 60 條，這裡再分小批，避免把同一條 CDN 打限速
         for (let i = 0; i < urls.length; i += 30) {
           const next = await probe(urls.slice(i, i + 30))
           if (!next) break
@@ -153,8 +153,8 @@ export function Live(): JSX.Element {
   const [resolveError, setResolveError] = useState('')
   const [retrySeq, setRetrySeq] = useState(0)
 
-  // 房间号频道（huya:// / douyin://）没有现成地址，点开时才去平台换。
-  // 换出来的地址带防盗链参数，只能当场用，所以不做任何缓存。
+  // 房間號頻道（huya:// / douyin://）沒有現成地址，點開時才去平台換。
+  // 換出來的地址帶防盜鏈引數，只能當場用，所以不做任何快取。
   useEffect(() => {
     if (!rawUrl) {
       setResolved(null)
@@ -190,14 +190,14 @@ export function Live(): JSX.Element {
 
   const url = resolved?.url ?? ''
 
-  // 播放器事件处理里要读到「最新一次选择」，而播放器实例只在 url 变化时重建，
-  // 用 ref 兜住，免得同一条地址被两条线路共用时拿到过期的 lineIndex。
+  // 播放器事件處理裡要讀到「最新一次選擇」，而播放器例項只在 url 變化時重建，
+  // 用 ref 兜住，免得同一條地址被兩條線路共用時拿到過期的 lineIndex。
   const latestRef = useRef({ picked, lineIndex })
   useEffect(() => {
     latestRef.current = { picked, lineIndex }
   }, [picked, lineIndex])
 
-  // 换频道/换线路时重建播放器实例 —— Artplayer 的 url 不支持热切换 hls 流
+  // 換頻道/換線路時重建播放器例項 —— Artplayer 的 url 不支援熱切換 hls 流
   useEffect(() => {
     const el = stageRef.current
     if (!el || !url) return
@@ -212,14 +212,14 @@ export function Live(): JSX.Element {
     art.on('video:error', () => {
       const { picked: cur, lineIndex: idx } = latestRef.current
       const total = cur?.urls.length ?? 0
-      // 这条拉不起来就自己换下一条 —— 这正是「很多都不能观看」的地方，
-      // 不该让人一条条手动试
+      // 這條拉不起來就自己換下一條 —— 這正是「很多都不能觀看」的地方，
+      // 不該讓人一條條手動試
       if (cur && idx + 1 < total) {
         setLineIndex(idx + 1)
-        notify(`这条线路拉不起来，已自动换到第 ${idx + 2} / ${total} 条`, 'warn')
+        notify(`這條線路拉不起來，已自動換到第 ${idx + 2} / ${total} 條`, 'warn')
         return
       }
-      art.notice.show = '这个频道拉流失败，换一条线路试试'
+      art.notice.show = '這個頻道拉流失敗，換一條線路試試'
     })
     return () => {
       artRef.current = null
@@ -227,7 +227,7 @@ export function Live(): JSX.Element {
     }
   }, [url, resolved?.referer, settings?.accent, notify])
 
-  /** 点频道：先挑一条体检通过的线路，没有就当场探一遍 */
+  /** 點頻道：先挑一條體檢透過的線路，沒有就當場探一遍 */
   const play = useCallback(
     async (channel: LiveChannelEntry): Promise<void> => {
       setPicked(channel)
@@ -248,7 +248,7 @@ export function Live(): JSX.Element {
         const hit = next ? channel.urls.findIndex((u) => next[u.url]?.ok) : -1
         if (hit > 0) setLineIndex(hit)
         else if (next && hit < 0) {
-          notify(`${channel.name}：${urls.length} 条线路都没拉起来，可以换一个频道试试`, 'warn')
+          notify(`${channel.name}：${urls.length} 條線路都沒拉起來，可以換一個頻道試試`, 'warn')
         }
       } finally {
         setPicking(false)
@@ -257,9 +257,9 @@ export function Live(): JSX.Element {
     [health, notify, probe]
   )
 
-  // 把播放器拉回视野。频道多的时候（「地方频道」一个分组就有 247 个），
-  // 点列表靠下的频道时播放器早就滚出屏幕了，不拉回来就只看得到声音。
-  // block:'nearest' 在播放器本来就在视野里时不做任何滚动，所以不用自己算可见性。
+  // 把播放器拉回視野。頻道多的時候（「地方頻道」一個分組就有 247 個），
+  // 點列表靠下的頻道時播放器早就滾出螢幕了，不拉回來就只看得到聲音。
+  // block:'nearest' 在播放器本來就在視野裡時不做任何滾動，所以不用自己算可見性。
   useEffect(() => {
     if (!pickSeq) return
     stageWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -270,14 +270,14 @@ export function Live(): JSX.Element {
     try {
       await window.api.player.open(url, picked.name)
     } catch (err) {
-      notify(`打开外部播放器失败：${(err as Error).message}`, 'danger')
+      notify(`開啟外部播放器失敗：${(err as Error).message}`, 'danger')
     }
   }, [picked, url, notify])
 
   const copyUrl = useCallback(async (): Promise<void> => {
     if (!url) return
     await navigator.clipboard.writeText(url)
-    notify('播放地址已复制', 'success')
+    notify('播放地址已複製', 'success')
   }, [url, notify])
 
   const recheck = useCallback(async (): Promise<void> => {
@@ -285,14 +285,14 @@ export function Live(): JSX.Element {
     warmedRef.current = new Set()
     setHealth({})
     const list = channels.slice(0, 60)
-    notify(`正在重新体检 ${list.length} 个频道…`, 'info')
+    notify(`正在重新體檢 ${list.length} 個頻道…`, 'info')
     await warm(list)
-    notify('体检完成', 'success')
+    notify('體檢完成', 'success')
   }, [channels, warm, notify])
 
   /**
-   * 判定不可用 = 所有能探的线路都探过且全挂、又没有房间号线路可试。
-   * 还没探过的频道一律照常显示 —— 体检是后台慢慢做的，不能让界面闪来闪去。
+   * 判定不可用 = 所有能探的線路都探過且全掛、又沒有房間號線路可試。
+   * 還沒探過的頻道一律照常顯示 —— 體檢是後臺慢慢做的，不能讓介面閃來閃去。
    */
   const { visible, hidden } = useMemo(() => {
     const alive: LiveChannelEntry[] = []
@@ -315,14 +315,14 @@ export function Live(): JSX.Element {
       <div className="page">
         <div className="page-head">
           <div>
-            <div className="page-title">电视直播</div>
-            <div className="page-sub">来自配置源 lives 字段的直播频道</div>
+            <div className="page-title">電視直播</div>
+            <div className="page-sub">來自配置源 lives 欄位的直播頻道</div>
           </div>
         </div>
         <EmptyState
           icon={<Icon name="live" size={26} />}
-          title="当前配置里没有直播源"
-          desc="你添加的配置文件中 lives 字段为空。换一个包含直播的配置源，或在配置文件里补上 lives 后再同步。"
+          title="當前配置裡沒有直播源"
+          desc="你新增的設定檔中 lives 欄位為空。換一個包含直播的配置源，或在設定檔裡補上 lives 後再同步。"
           actions={
             <NavLink to="/settings" className="btn btn-primary">
               管理配置源
@@ -340,18 +340,18 @@ export function Live(): JSX.Element {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">电视直播</div>
+          <div className="page-title">電視直播</div>
           <div className="page-sub">
             {liveLoading
-              ? '正在拉取频道列表…'
-              : `${groups.length} 个分组 · ${channelCount} 个频道 · 来自 ${live?.sources.length ?? 0} 个直播源`}
+              ? '正在拉取頻道列表…'
+              : `${groups.length} 個分組 · ${channelCount} 個頻道 · 來自 ${live?.sources.length ?? 0} 個直播源`}
           </div>
         </div>
         <div className="page-actions">
           {probing ? (
             <span className="page-actions-note">
               <span className="spin" />
-              正在体检线路…
+              正在體檢線路…
             </span>
           ) : null}
           <button
@@ -361,7 +361,7 @@ export function Live(): JSX.Element {
             onClick={() => void recheck()}
           >
             <Icon name="check" size={14} />
-            体检线路
+            體檢線路
           </button>
           <button
             type="button"
@@ -377,7 +377,7 @@ export function Live(): JSX.Element {
 
       {failed.length ? (
         <div className="banner banner-warn">
-          {failed.length} 个直播源没拉到频道：{failed.map((s) => s.name).join('、')}
+          {failed.length} 個直播源沒拉到頻道：{failed.map((s) => s.name).join('、')}
           <br />
           <span className="text-3 fs-12">{failed[0].error}</span>
         </div>
@@ -386,8 +386,8 @@ export function Live(): JSX.Element {
       {live && !live.total ? (
         <EmptyState
           icon={<Icon name="live" size={26} />}
-          title="直播源里没有解析出频道"
-          desc="可能是源已失效，或者用的是本站还不支持的格式。点右上角「重新拉取」再试一次。"
+          title="直播源裡沒有解析出頻道"
+          desc="可能是源已失效，或者用的是本站還不支援的格式。點右上角「重新拉取」再試一次。"
         />
       ) : null}
 
@@ -398,7 +398,7 @@ export function Live(): JSX.Element {
               <Icon name="search" size={14} />
               <input
                 className="input"
-                placeholder="搜频道名"
+                placeholder="搜頻道名"
                 value={kw}
                 onChange={(e) => setKw(e.target.value)}
               />
@@ -464,13 +464,13 @@ export function Live(): JSX.Element {
                     onClick={() => void copyUrl()}
                   >
                     <Icon name="link" size={13} />
-                    复制地址
+                    複製地址
                   </button>
                 </div>
                 {resolveError ? (
                   <div className="live-stage live-stage-msg">
                     <Icon name="alert" size={22} />
-                    <div className="live-stage-msg-title">换不到播放地址</div>
+                    <div className="live-stage-msg-title">換不到播放地址</div>
                     <div className="live-stage-msg-desc">{resolveError}</div>
                     <button
                       type="button"
@@ -478,20 +478,20 @@ export function Live(): JSX.Element {
                       onClick={() => setRetrySeq((n) => n + 1)}
                     >
                       <Icon name="refresh" size={13} />
-                      重试
+                      重試
                     </button>
                   </div>
                 ) : resolving ? (
                   <div className="live-stage live-stage-msg">
                     <span className="spin" />
                     <div className="live-stage-msg-desc">
-                      正在向{roomPlatform(rawUrl) ?? '平台'}换播放地址…
+                      正在向{roomPlatform(rawUrl) ?? '平台'}換播放地址…
                     </div>
                   </div>
                 ) : picking ? (
                   <div className="live-stage live-stage-msg">
                     <span className="spin" />
-                    <div className="live-stage-msg-desc">正在挑一条能用的线路…</div>
+                    <div className="live-stage-msg-desc">正在挑一條能用的線路…</div>
                   </div>
                 ) : (
                   <div className="live-stage" ref={stageRef} />
@@ -504,8 +504,8 @@ export function Live(): JSX.Element {
 
             <div className="live-channels-head">
               <span>
-                共 {channels.length} 个频道
-                {hidden.length ? ` · 其中 ${hidden.length} 个没探到可用线路` : ''}
+                共 {channels.length} 個頻道
+                {hidden.length ? ` · 其中 ${hidden.length} 個沒探到可用線路` : ''}
               </span>
               <span className="grow" />
               {hidden.length || showDead ? (
@@ -514,7 +514,7 @@ export function Live(): JSX.Element {
                   className="btn btn-ghost btn-sm"
                   onClick={() => setShowDead((v) => !v)}
                 >
-                  {showDead ? `隐藏这 ${hidden.length} 个不可用` : `显示 ${hidden.length} 个不可用`}
+                  {showDead ? `隱藏這 ${hidden.length} 個不可用` : `顯示 ${hidden.length} 個不可用`}
                 </button>
               ) : null}
             </div>
@@ -531,7 +531,7 @@ export function Live(): JSX.Element {
                     type="button"
                     key={`${c.group}::${c.name}`}
                     className={`live-channel${picked?.name === c.name ? ' active' : ''}${dead ? ' is-dead' : ''}`}
-                    title={h.ok ? `${h.ok} 条线路已确认可用` : undefined}
+                    title={h.ok ? `${h.ok} 條線路已確認可用` : undefined}
                     onClick={() => void play(c)}
                   >
                     <span className="live-channel-name truncate">{c.name}</span>
@@ -539,7 +539,7 @@ export function Live(): JSX.Element {
                       <span className="live-channel-lines live-channel-dead">不可用</span>
                     ) : c.urls.length > 1 ? (
                       <span className="live-channel-lines">
-                        {h.ok ? `${h.ok}/${c.urls.length} 线` : `${c.urls.length} 线`}
+                        {h.ok ? `${h.ok}/${c.urls.length} 線` : `${c.urls.length} 線`}
                       </span>
                     ) : null}
                   </button>
@@ -548,10 +548,10 @@ export function Live(): JSX.Element {
               {!shown.length ? (
                 <div className="field-hint">
                   {kw
-                    ? '没有匹配的频道。'
+                    ? '沒有匹配的頻道。'
                     : hidden.length
-                      ? `这个分组下 ${hidden.length} 个频道都没探到可用线路，可以点上面的「显示」看看。`
-                      : '这个分组下没有频道。'}
+                      ? `這個分組下 ${hidden.length} 個頻道都沒探到可用線路，可以點上面的「顯示」看看。`
+                      : '這個分組下沒有頻道。'}
                 </div>
               ) : null}
             </div>

@@ -1,19 +1,19 @@
 /**
- * 开发用截图脚本：通过 CDP 驱动已经跑起来的 dev 窗口。
+ * 開發用截圖腳本：透過 CDP 驅動已經跑起來的 dev 視窗。
  *
  * 用法：
- *   node scripts/shot.mjs                      # 按固定顺序拍全部
- *   node scripts/shot.mjs home sites           # 只拍指定的几张
- *   node scripts/shot.mjs search --wd=某剧名    # 换搜索关键词
- *   node scripts/shot.mjs player --keep        # 不重载页面，保留当前 store 状态
+ *   node scripts/shot.mjs                      # 按固定順序拍全部
+ *   node scripts/shot.mjs home sites           # 只拍指定的幾張
+ *   node scripts/shot.mjs search --wd=某劇名    # 換搜尋關鍵詞
+ *   node scripts/shot.mjs player --keep        # 不過載頁面，保留當前 store 狀態
  *
- * --keep 的用处：播放页的「片源」列表来自内存里的搜索结果，
- * 重载一下 store 就空了，只能拍到「只找到这一个片源」。想拍带片源列表的
- * 播放页，先用 eval.mjs 搜一次再带着 --keep 拍。
+ * --keep 的用處：播放頁的「片源」列表來自記憶體裡的搜尋結果，
+ * 過載一下 store 就空了，只能拍到「只找到這一個片源」。想拍帶片源列表的
+ * 播放頁，先用 eval.mjs 搜一次再帶著 --keep 拍。
  *
  * 前置：
- *   1. 另一个终端跑着 npm run dev:debug
- *   2. 应用里已添加配置源；--keep 模式下还需要先跑过搜索
+ *   1. 另一個終端跑著 npm run dev:debug
+ *   2. 應用裡已新增配置源；--keep 模式下還需要先跑過搜尋
  */
 import { writeFileSync } from 'node:fs'
 
@@ -28,7 +28,7 @@ const pick = (key, fallback) => {
   const hit = argv.find((a) => a.startsWith(`--${key}=`))
   return hit ? hit.slice(key.length + 3) : fallback
 }
-const wd = pick('wd', '自检')
+const wd = pick('wd', '自檢')
 const site = pick('site', 'self_cms_base')
 const id = pick('id', '1')
 const line = pick('line', '0')
@@ -39,7 +39,7 @@ const page =
   list.find((t) => t.type === 'page' && t.url.includes('localhost:5173')) ??
   list.find((t) => t.type === 'page')
 if (!page) {
-  console.error('没有找到渲染进程页面：', list.map((t) => `${t.type} ${t.url}`))
+  console.error('沒有找到渲染程序頁面：', list.map((t) => `${t.type} ${t.url}`))
   process.exit(1)
 }
 
@@ -80,13 +80,13 @@ async function shot(hash, name, wait = 1000, after) {
     await evalJs(after)
     await sleep(3000)
   }
-  // 窗口不在前台时 Chromium 会节流合成器，入场动画可能被冻在中途；
-  // 截图前先把动画与过渡关掉，拿到的才是稳定态。
+  // 視窗不在前臺時 Chromium 會節流合成器，入場動畫可能被凍在中途；
+  // 截圖前先把動畫與過渡關掉，拿到的才是穩定態。
   await evalJs(
     `(() => { let s = document.getElementById('__shot'); if (!s) { s = document.createElement('style'); s.id = '__shot'; s.textContent = '*,*::before,*::after{animation:none !important;transition:none !important}'; document.head.appendChild(s); } })()`
   )
   await sleep(150)
-  // 窗口被遮挡 / 最小化时 captureScreenshot 会返回整张白图，先把它提到前台
+  // 視窗被遮擋 / 最小化時 captureScreenshot 會返回整張白圖，先把它提到前臺
   await send('Page.bringToFront')
   await sleep(200)
   const res = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
@@ -95,8 +95,8 @@ async function shot(hash, name, wait = 1000, after) {
   console.log(`shots/${name}.png  ← ${note}`)
 }
 
-// 先重载一次：Search 页用 ref 记住「这个关键词搜过了」，不重载的话
-// 换关键词可能不触发新的搜索。--keep 时跳过，保留内存里的搜索结果。
+// 先過載一次：Search 頁用 ref 記住「這個關鍵詞搜過了」，不過載的話
+// 換關鍵詞可能不觸發新的搜尋。--keep 時跳過，保留記憶體裡的搜尋結果。
 if (!keep) {
   await evalJs('location.reload()')
   await sleep(2500)
@@ -117,20 +117,20 @@ const all = [
     '#/settings',
     'settings-ai',
     1200,
-    `[...document.querySelectorAll('.section-title')].find((e) => e.textContent === 'AI 总结')?.closest('.section')?.scrollIntoView({ block: 'start' })`
+    `[...document.querySelectorAll('.section-title')].find((e) => e.textContent === 'AI 總結')?.closest('.section')?.scrollIntoView({ block: 'start' })`
   ],
   [
     '#/settings',
     'settings-parse',
     1600,
-    `[...document.querySelectorAll('.section-title')].find((e) => e.textContent === '解析接口')?.closest('.section')?.scrollIntoView({ block: 'start' })`
+    `[...document.querySelectorAll('.section-title')].find((e) => e.textContent === '解析介面')?.closest('.section')?.scrollIntoView({ block: 'start' })`
   ],
   [
     '#/settings',
     'settings-player',
     1600,
     `(() => {
-       const label = [...document.querySelectorAll('.field > label')].find((e) => e.textContent.trim() === '本机播放器')
+       const label = [...document.querySelectorAll('.field > label')].find((e) => e.textContent.trim() === '本機播放器')
        label?.parentElement?.querySelector('button')?.click()
        setTimeout(() => label?.scrollIntoView({ block: 'center' }), 900)
      })()`
@@ -146,20 +146,20 @@ const all = [
     '#/library',
     'library-history',
     1400,
-    `[...document.querySelectorAll('.chip')].find((e) => e.textContent.startsWith('观看历史'))?.click()`
+    `[...document.querySelectorAll('.chip')].find((e) => e.textContent.startsWith('觀看歷史'))?.click()`
   ],
   [
     '#/live',
     'live-game',
     6500,
-    `[...document.querySelectorAll('.live-group')].find((e) => e.textContent.includes('游戏赛事'))?.click()`
+    `[...document.querySelectorAll('.live-group')].find((e) => e.textContent.includes('遊戲賽事'))?.click()`
   ],
   ['#/search', 'browse', 3500],
   [
     '#/search',
     'browse-sub',
     3500,
-    `[...document.querySelectorAll('.cat-card')].find((e) => e.textContent.startsWith('电影'))?.click()`
+    `[...document.querySelectorAll('.cat-card')].find((e) => e.textContent.startsWith('電影'))?.click()`
   ],
   [`#/search?wd=${/%/.test(wd) ? wd : encodeURIComponent(wd)}`, 'search', 3000],
   [`#/detail/${site}/${id}`, 'detail', 1800],

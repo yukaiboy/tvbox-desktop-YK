@@ -1,11 +1,11 @@
 /**
- * 确保 Electron 二进制已下载。
+ * 確保 Electron 二進位制已下載。
  *
- * 背景：npm 默认从 GitHub Releases 拉取 Electron 二进制，国内网络极易中断
- * （表现为 `Error: Electron uninstall` 或 `TypeError: terminated`）。
- * 这里统一走 npmmirror 镜像，并且只在缺少二进制时才触发下载。
+ * 背景：npm 預設從 GitHub Releases 拉取 Electron 二進位制，國內網路極易中斷
+ * （表現為 `Error: Electron uninstall` 或 `TypeError: terminated`）。
+ * 這裡統一走 npmmirror 映象，並且只在缺少二進位制時才觸發下載。
  *
- * 想换镜像：设置环境变量 ELECTRON_MIRROR 后再执行 npm install。
+ * 想換映象：設定環境變數 ELECTRON_MIRROR 後再執行 npm install。
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -16,7 +16,7 @@ const electronDir = path.join(root, 'node_modules', 'electron')
 const marker = path.join(electronDir, 'path.txt')
 
 if (!fs.existsSync(electronDir)) {
-  // 还没装 electron（比如只装了运行依赖），什么都不用做
+  // 還沒裝 electron（比如只裝了執行依賴），什麼都不用做
   process.exit(0)
 }
 
@@ -25,7 +25,7 @@ if (fs.existsSync(marker)) {
 }
 
 const mirror = process.env.ELECTRON_MIRROR || 'https://npmmirror.com/mirrors/electron/'
-console.log(`[ensure-electron] 缺少 Electron 二进制，正在通过 ${mirror} 下载…`)
+console.log(`[ensure-electron] 缺少 Electron 二進位制，正在透過 ${mirror} 下載…`)
 
 try {
   execFileSync(process.execPath, [path.join(electronDir, 'install.js')], {
@@ -35,7 +35,7 @@ try {
   console.log('[ensure-electron] 完成')
 } catch {
   console.error(
-    '[ensure-electron] 下载失败。请设置 ELECTRON_MIRROR 指向可用镜像后重试，例如：\n' +
+    '[ensure-electron] 下載失敗。請設定 ELECTRON_MIRROR 指向可用映象後重試，例如：\n' +
       '  $env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"; npm install'
   )
   process.exit(1)

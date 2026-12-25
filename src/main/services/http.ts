@@ -1,22 +1,22 @@
 import iconv from 'iconv-lite'
 
 /**
- * 统一网络层：所有对外请求都从这里走。
- * 放在主进程的好处：不受 CORS 限制、可自定义 UA/Referer、可处理 GBK 等非 UTF-8 编码。
+ * 統一網路層：所有對外請求都從這裡走。
+ * 放在主程序的好處：不受 CORS 限制、可自訂 UA/Referer、可處理 GBK 等非 UTF-8 編碼。
  */
 
 export const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
 export interface RequestOptions {
-  /** 站点级 / 全局规则合并后的请求头 */
+  /** 站點級 / 全域性規則合併後的請求頭 */
   header?: Record<string, string>
   timeout?: number
   method?: string
   body?: string | URLSearchParams
-  /** 强制指定编码，不传则自动嗅探 */
+  /** 強制指定編碼，不傳則自動嗅探 */
   encoding?: string
-  /** 允许非 2xx 也当成功（部分站点返回 500 但带数据） */
+  /** 允許非 2xx 也當成功（部分站點返回 500 但帶資料） */
   allowHttpError?: boolean
 }
 
@@ -32,7 +32,7 @@ function detectEncoding(buffer: Buffer, contentType: string, forced?: string): s
   if (forced) return forced
   const fromHeader = /charset=["']?([\w-]+)/i.exec(contentType)?.[1]
   if (fromHeader) return fromHeader.toLowerCase()
-  // 嗅探前 4KB 里的 <meta charset>
+  // 嗅探前 4KB 裡的 <meta charset>
   const head = buffer.subarray(0, 4096).toString('latin1')
   const meta =
     /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ??
@@ -68,8 +68,8 @@ export async function request(url: string, options: RequestOptions = {}): Promis
     return { ok: res.ok, status: res.status, finalUrl: res.url || url, headers: flatHeaders, buffer }
   } catch (err) {
     const e = err as Error
-    if (e.name === 'AbortError') throw new Error(`请求超时（${timeoutMs / 1000}s）`)
-    throw new Error(e.message || '网络请求失败')
+    if (e.name === 'AbortError') throw new Error(`請求超時（${timeoutMs / 1000}s）`)
+    throw new Error(e.message || '網路請求失敗')
   } finally {
     clearTimeout(timer)
   }
@@ -80,7 +80,7 @@ export async function fetchText(url: string, options: RequestOptions = {}): Prom
   return decodeResponse(res, options.encoding)
 }
 
-/** 已经拿到 RawResponse 时的解码版本：按响应头 / 内容嗅探编码再转成文本 */
+/** 已經拿到 RawResponse 時的解碼版本：按響應頭 / 內容嗅探編碼再轉成文字 */
 export function decodeResponse(res: RawResponse, forced?: string): string {
   const contentType = res.headers['content-type'] ?? ''
   const encoding = detectEncoding(res.buffer, contentType, forced)
@@ -89,7 +89,7 @@ export function decodeResponse(res: RawResponse, forced?: string): string {
   return iconv.decode(res.buffer, encoding)
 }
 
-/** 带 JSON.parse 容错的文本接口：部分站点返回 BOM 或非标准 JSON */
+/** 帶 JSON.parse 容錯的文字介面：部分站點返回 BOM 或非標準 JSON */
 export async function fetchJson<T = unknown>(url: string, options: RequestOptions = {}): Promise<T> {
   const text = await fetchText(url, options)
   return parseLooseJson<T>(text)
@@ -100,15 +100,15 @@ export function parseLooseJson<T = unknown>(text: string): T {
   try {
     return JSON.parse(cleaned) as T
   } catch {
-    // 兜底：截取第一个 { 到最后一个 }
+    // 兜底：擷取第一個 { 到最後一個 }
     const start = cleaned.indexOf('{')
     const end = cleaned.lastIndexOf('}')
     if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1)) as T
-    throw new Error('返回内容不是合法 JSON')
+    throw new Error('返回內容不是合法 JSON')
   }
 }
 
-/** 按 host 通配规则匹配请求头，支持 *.example.com */
+/** 按 host 通配規則匹配請求頭，支援 *.example.com */
 export function matchHeaderRules(
   url: string,
   rules: Array<{ host: string; header: Record<string, string> }>

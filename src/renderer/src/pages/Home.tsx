@@ -18,8 +18,8 @@ export function Home(): JSX.Element {
   const syncAll = useApp((s) => s.syncAll)
   const syncing = useApp((s) => s.syncing)
 
-  // 内容位要等站点列表就绪，所以不放进 init() 跟首屏一起等：
-  // 先把统计和「继续观看」画出来，内容位在后台拉，回来了再补上。
+  // 內容位要等站點列表就緒，所以不放進 init() 跟首屏一起等：
+  // 先把統計和「繼續觀看」畫出來，內容位在後臺拉，回來了再補上。
   useEffect(() => {
     if (!homeLoaded && !homeLoading) void loadHome()
   }, [homeLoaded, homeLoading, loadHome])
@@ -42,23 +42,23 @@ export function Home(): JSX.Element {
       <div className="hero">
         <h1 className="hero-title">TVBox Desktop</h1>
         <p className="hero-sub">
-          纯白极简的 Windows 影视聚合客户端 · 配置订阅 · 分类浏览 · 多线路选集播放 · 电视直播。
-          当前 <b>M1 到 M4 都已完成</b>：配置源与影视源管理、聚合搜索与分类浏览、详情选集、
-          内嵌播放器与一键转外部播放器（会自动检测本机装了哪个）、m3u/txt 直播、收藏与观看历史、
-          网页线路自动换出真播放地址，以及下面这几行「最近更新」内容位都能用了。
+          純白極簡的 Windows 影視聚合用戶端 · 配置訂閱 · 分類瀏覽 · 多線路選集播放 · 電視直播。
+          當前 <b>M1 到 M4 都已完成</b>：配置源與影視源管理、聚合搜尋與分類瀏覽、詳情選集、
+          內嵌播放器與一鍵轉外部播放器（會自動檢測本機裝了哪個）、m3u/txt 直播、收藏與觀看歷史、
+          網頁線路自動換出真播放地址，以及下面這幾行「最近更新」內容位都能用了。
         </p>
         <div className="hero-actions">
           <NavLink to="/settings" className="btn btn-primary">
             管理配置源
           </NavLink>
           <NavLink to="/sites" className="btn">
-            管理影视源（{stats.usable}）
+            管理影視源（{stats.usable}）
           </NavLink>
           <button type="button" className="btn" disabled={busy} onClick={() => void syncAll()}>
             {busy ? <span className="spin" /> : <Icon name="refresh" size={15} />} 同步全部配置
           </button>
           <button type="button" className="btn" disabled={homeLoading} onClick={() => void loadHome(true)}>
-            {homeLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容位
+            {homeLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 重新整理內容位
           </button>
         </div>
       </div>
@@ -68,28 +68,28 @@ export function Home(): JSX.Element {
           <div className="stat-label">配置源</div>
           <div className="stat-value">
             {sources.length}
-            <small>个 / 启用 {sources.filter((s) => s.enabled).length}</small>
+            <small>個 / 啟用 {sources.filter((s) => s.enabled).length}</small>
           </div>
         </div>
         <div className="stat">
-          <div className="stat-label">影视源总数</div>
+          <div className="stat-label">影視源總數</div>
           <div className="stat-value">
             {sites.length}
-            <small>个</small>
+            <small>個</small>
           </div>
         </div>
         <div className="stat">
-          <div className="stat-label">可用影视源</div>
+          <div className="stat-label">可用影視源</div>
           <div className="stat-value">
             {stats.usable}
-            <small>其中可搜索 {stats.searchable}</small>
+            <small>其中可搜尋 {stats.searchable}</small>
           </div>
         </div>
         <div className="stat">
-          <div className="stat-label">平均响应</div>
+          <div className="stat-label">平均響應</div>
           <div className="stat-value" style={{ color: stats.avg ? 'var(--success)' : undefined }}>
             {stats.avg || '—'}
-            <small>{stats.avg ? 'ms' : `已测 ${stats.tested} 个`}</small>
+            <small>{stats.avg ? 'ms' : `已測 ${stats.tested} 個`}</small>
           </div>
         </div>
       </div>
@@ -97,9 +97,9 @@ export function Home(): JSX.Element {
       {history.length ? (
         <div className="section">
           <div className="section-head">
-            <div className="section-title">继续观看</div>
+            <div className="section-title">繼續觀看</div>
             <div className="section-more">
-              <NavLink to="/library">全部记录 →</NavLink>
+              <NavLink to="/library">全部記錄 →</NavLink>
             </div>
           </div>
           <div className="continue-row">
@@ -121,7 +121,7 @@ export function Home(): JSX.Element {
                     </div>
                     <div className="continue-sub truncate">
                       {item.epName || `第 ${item.epIndex + 1} 集`} · {relativeTime(item.updatedAt)}
-                      {group.items.length > 1 ? ` · ${group.items.length} 个源` : ''}
+                      {group.items.length > 1 ? ` · ${group.items.length} 個源` : ''}
                     </div>
                     {pct !== null ? (
                       <div className="continue-bar" title={`已看 ${pct}%`}>
@@ -144,7 +144,7 @@ export function Home(): JSX.Element {
                   {section.title}
                   {section.origin === 'default' ? (
                     <span className="tag tag-outline" style={{ marginLeft: 8 }}>
-                      自动
+                      自動
                     </span>
                   ) : null}
                 </div>
@@ -155,9 +155,9 @@ export function Home(): JSX.Element {
                     </span>
                   ) : (
                     <>
-                      <span className="text-3">{section.items.length} 条</span>
+                      <span className="text-3">{section.items.length} 條</span>
                       <NavLink to="/search" style={{ marginLeft: 8 }}>
-                        去分类浏览 →
+                        去分類瀏覽 →
                       </NavLink>
                     </>
                   )}
@@ -177,9 +177,9 @@ export function Home(): JSX.Element {
       {homeLoading && !home.length ? (
         <div className="section">
           <div className="section-head">
-            <div className="section-title">正在读取各站点的最近更新…</div>
+            <div className="section-title">正在讀取各站點的最近更新…</div>
             <div className="section-more">
-              <span className="text-3">第一次会慢一点</span>
+              <span className="text-3">第一次會慢一點</span>
             </div>
           </div>
           <div className="home-row">
@@ -198,7 +198,7 @@ export function Home(): JSX.Element {
 
       <div className="section">
         <div className="section-head">
-          <div className="section-title">配置源状态</div>
+          <div className="section-title">配置源狀態</div>
           <div className="section-more">
             最近同步：{relativeTime(lastSync)}
             <NavLink to="/settings" style={{ marginLeft: 8 }}>
@@ -214,12 +214,12 @@ export function Home(): JSX.Element {
                 <div className="list-row-main">
                   <div className="list-row-title">{source.name}</div>
                   <div className="list-row-sub">
-                    {source.kind === 'url' ? source.url : `本地文件 · ${source.url}`}
+                    {source.kind === 'url' ? source.url : `本地檔案 · ${source.url}`}
                   </div>
                 </div>
                 {source.error ? (
                   <span className="tag tag-danger" title={source.error}>
-                    同步失败
+                    同步失敗
                   </span>
                 ) : null}
                 <span className="tag tag-outline">{source.siteCount} 站</span>
@@ -234,9 +234,9 @@ export function Home(): JSX.Element {
 
       <div className="section">
         <div className="section-head">
-          <div className="section-title">影视源概览（按类型）</div>
+          <div className="section-title">影視源概覽（按型別）</div>
           <div className="section-more">
-            <NavLink to="/sites">全部影视源 →</NavLink>
+            <NavLink to="/sites">全部影視源 →</NavLink>
           </div>
         </div>
         <div className="stat-grid">
@@ -248,7 +248,7 @@ export function Home(): JSX.Element {
                 <div className="stat-label">{SITE_TYPE_LABEL[type]}</div>
                 <div className="stat-value">
                   {group.length}
-                  <small>启用 {group.filter((s) => s.enabled).length}</small>
+                  <small>啟用 {group.filter((s) => s.enabled).length}</small>
                 </div>
               </div>
             )
@@ -258,8 +258,8 @@ export function Home(): JSX.Element {
 
       <div className="section">
         <div className="section-head">
-          <div className="section-title">开发里程碑</div>
-          <div className="section-more">详见项目根目录「功能框架.txt」</div>
+          <div className="section-title">開發里程碑</div>
+          <div className="section-more">詳見專案根目錄「功能框架.txt」</div>
         </div>
         <div className="milestones">
           <div className="milestone done">
@@ -267,9 +267,9 @@ export function Home(): JSX.Element {
               <span className="milestone-code">M1</span>
               <span className="tag tag-success">已完成</span>
             </div>
-            <div className="milestone-title">项目骨架 + 纯白 UI + 配置源管理</div>
+            <div className="milestone-title">專案骨架 + 純白 UI + 配置源管理</div>
             <div className="milestone-desc">
-              Electron/React/TS 工程、设计变量体系、配置源增删同步、影视源列表与连通性测试。
+              Electron/React/TS 工程、設計變數體系、配置源增刪同步、影視源列表與連通性測試。
             </div>
           </div>
           <div className="milestone done">
@@ -277,10 +277,10 @@ export function Home(): JSX.Element {
               <span className="milestone-code">M2</span>
               <span className="tag tag-success">已完成</span>
             </div>
-            <div className="milestone-title">聚合搜索 + 详情选集 + 播放器</div>
+            <div className="milestone-title">聚合搜尋 + 詳情選集 + 播放器</div>
             <div className="milestone-desc">
-              多站点并发搜索与同名合并、线路与剧集解析、ArtPlayer + hls.js 播放、
-              自动挑可播放线路、一键转外部播放器。
+              多站點並行搜尋與同名合併、線路與劇集解析、ArtPlayer + hls.js 播放、
+              自動挑可播放線路、一鍵轉外部播放器。
             </div>
           </div>
           <div className="milestone done">
@@ -288,9 +288,9 @@ export function Home(): JSX.Element {
               <span className="milestone-code">M3</span>
               <span className="tag tag-success">已完成</span>
             </div>
-            <div className="milestone-title">直播 + 收藏 / 历史</div>
+            <div className="milestone-title">直播 + 收藏 / 歷史</div>
             <div className="milestone-desc">
-              m3u 与 txt 分组直播源解析、频道分组与多线路、收藏夹、观看历史与首页继续观看。
+              m3u 與 txt 分組直播源解析、頻道分組與多線路、收藏夾、觀看歷史與首頁繼續觀看。
             </div>
           </div>
           <div className="milestone done">
@@ -298,11 +298,11 @@ export function Home(): JSX.Element {
               <span className="milestone-code">M4</span>
               <span className="tag tag-success">已完成</span>
             </div>
-            <div className="milestone-title">解析接口 + 首页内容位 + 外部播放器</div>
+            <div className="milestone-title">解析介面 + 首頁內容位 + 外部播放器</div>
             <div className="milestone-desc">
-              网页型地址自动换出真实播放地址（先自己读播放页，读不出来才按排行问解析接口）；
-              首页内容位（读配置 home.sections，没配就每个源一条「最近更新」）；
-              设置页一键检测本机播放器（扫常见路径 + 问系统默认打开方式）。
+              網頁型地址自動換出真實播放地址（先自己讀播放頁，讀不出來才按排行問解析介面）；
+              首頁內容位（讀配置 home.sections，沒配就每個源一條「最近更新」）；
+              設定頁一鍵檢測本機播放器（掃常見路徑 + 問系統預設開啟方式）。
             </div>
           </div>
           <div className="milestone doing">
@@ -310,9 +310,9 @@ export function Home(): JSX.Element {
               <span className="milestone-code">M5</span>
               <span className="tag tag-accent">下一步</span>
             </div>
-            <div className="milestone-title">打包发布</div>
+            <div className="milestone-title">打包釋出</div>
             <div className="milestone-desc">
-              electron-builder 产出 NSIS 安装包与免安装 zip。
+              electron-builder 產出 NSIS 安裝包與免安裝 zip。
             </div>
           </div>
         </div>

@@ -7,8 +7,8 @@ interface PosterProps {
 }
 
 /**
- * 海报图。第三方站点的图床经常挂，必须给失败兜底，
- * 否则海报墙会出现一片破图。
+ * 海報圖。第三方站點的圖床經常掛，必須給失敗兜底，
+ * 否則海報牆會出現一片破圖。
  */
 export function Poster({ src, name, className = '' }: PosterProps): JSX.Element {
   const [failed, setFailed] = useState(false)

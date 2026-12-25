@@ -3,9 +3,9 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 /**
- * 编辑器 / 工具链常用「写临时文件再改名」的原子写，临时目录会落在源码目录里，
- * Windows 上文件视图句柄未释放时 chokidar 去 watch 它就会抛 EBUSY 把整个 dev server 打挂。
- * 这里统一忽略临时产物。
+ * 編輯器 / 工具鏈常用「寫臨時檔案再改名」的原子寫，臨時目錄會落在原始碼目錄裡，
+ * Windows 上檔案檢視控制代碼未釋放時 chokidar 去 watch 它就會拋 EBUSY 把整個 dev server 打掛。
+ * 這裡統一忽略臨時產物。
  */
 const WATCH_IGNORED = ['**/.*.tmpdir/**', '**/*.tmp', '**/*.tmpdir/**', '**/.~*']
 

@@ -1,16 +1,16 @@
 /**
- * 主进程与渲染进程共用的类型定义。
- * 这里的结构同时兼容 TVBox 既有生态与桌面端扩展字段。
+ * 主程序與渲染程序共用的型別定義。
+ * 這裡的結構同時相容 TVBox 既有生態與桌面端擴充套件欄位。
  */
 
-/** 站点类型：0=需spider 1=网页/规则 2=自定义 3=苹果CMS 4=CMS变体 */
+/** 站點型別：0=需spider 1=網頁/規則 2=自訂 3=蘋果CMS 4=CMS變體 */
 export type SiteType = 0 | 1 | 2 | 3 | 4
 
 export interface Site {
   key: string
   name: string
   type: SiteType
-  /** 归一化后的请求模板，含 {ac} {wd} {pg} {t} {ids} 占位符 */
+  /** 歸一化後的請求模板，含 {ac} {wd} {pg} {t} {ids} 佔位符 */
   api: string
   ext?: string
   jar?: string
@@ -22,16 +22,16 @@ export interface Site {
   style?: { type?: string; ratio?: number }
   header?: Record<string, string>
   timeout?: number
-  /** 来源配置源 id / 名称 */
+  /** 來源配置源 id / 名稱 */
   sourceId: string
   sourceName: string
-  /** 本地启用开关（覆盖配置里的默认值） */
+  /** 本地啟用開關（覆蓋配置裡的預設值） */
   enabled: boolean
-  /** 最近一次连通性测试延迟(ms)，-1 表示失败，undefined 表示未测 */
+  /** 最近一次連通性測試延遲(ms)，-1 表示失敗，undefined 表示未測 */
   health?: number
-  /** 不支持的原因，有值则桌面端会跳过该站点 */
+  /** 不支援的原因，有值則桌面端會跳過該站點 */
   unsupported?: string
-  /** 手写配置的网页解析规则 */
+  /** 手寫配置的網頁解析規則 */
   rules?: HtmlRules
 }
 
@@ -55,21 +55,21 @@ export interface ParseItem {
   ext?: unknown
 }
 
-/** 一条解析接口的实测战绩，用来做「可用性排行」 */
+/** 一條解析介面的實測戰績，用來做「可用性排行」 */
 export interface ParseStat {
   ok: number
   fail: number
-  /** 最近一次成功的时间戳，0 表示从未成功 */
+  /** 最近一次成功的時間戳，0 表示從未成功 */
   lastOk: number
-  /** 最近一次成功的耗时(ms) */
+  /** 最近一次成功的耗時(ms) */
   lastMs: number
   lastError?: string
 }
 
 export interface ParseInfo extends ParseItem {
-  /** 配置里带的，还是用户在设置页手动加的 */
+  /** 配置裡帶的，還是使用者在設定頁手動加的 */
   origin: 'config' | 'custom'
-  /** ext.flag 里声明的线路名，空数组 = 通配 */
+  /** ext.flag 裡宣告的線路名，空陣列 = 通配 */
   flags: string[]
   stat: ParseStat
 }
@@ -84,11 +84,11 @@ export interface ParseAttempt {
 
 export interface ParseResult {
   ok: boolean
-  /** 能直接播的地址，失败时为空字符串 */
+  /** 能直接播的地址，失敗時為空字串 */
   url: string
-  /** true = 本来就是直链，没走解析 */
+  /** true = 本來就是直連網址，沒走解析 */
   direct: boolean
-  /** 命中的解析接口名 */
+  /** 命中的解析介面名 */
   parseName?: string
   ms: number
   attempts: ParseAttempt[]
@@ -98,7 +98,7 @@ export interface ParseResult {
 export interface ParseTestResult {
   ok: boolean
   ms: number
-  /** 测试时实际用的目标地址 */
+  /** 測試時實際用的目標地址 */
   target: string
   url?: string
   error?: string
@@ -150,23 +150,23 @@ export interface HomeConfig {
 export interface ConfigSource {
   id: string
   name: string
-  /** 远程 URL 或本地绝对路径 */
+  /** 遠端 URL 或本地絕對路徑 */
   url: string
   kind: 'url' | 'file'
   enabled: boolean
-  /** 0 表示从未成功同步 */
+  /** 0 表示從未成功同步 */
   lastSync: number
-  /** 最近一次同步失败原因 */
+  /** 最近一次同步失敗原因 */
   error?: string
   siteCount: number
   liveCount: number
   parseCount: number
   notice?: string
-  /** 最近一次成功的原始配置，用于离线 */
+  /** 最近一次成功的原始配置，用於離線 */
   raw?: unknown
 }
 
-/** 内置推荐订阅（只把摘要送到界面，配置内容留在主进程） */
+/** 內建推薦訂閱（只把摘要送到介面，配置內容留在主程序） */
 export interface SourcePresetInfo {
   id: string
   name: string
@@ -231,7 +231,7 @@ export interface LiveGroup {
   channels: LiveChannel[]
 }
 
-/** 合并后的频道：同一个频道名在多个直播源里出现时，收成一张卡、卡上列多条线路 */
+/** 合併後的頻道：同一個頻道名在多個直播源裡出現時，收成一張卡、卡上列多條線路 */
 export interface LiveChannelEntry {
   name: string
   group: string
@@ -253,48 +253,48 @@ export interface LiveSourceStat {
 
 export interface LiveResult {
   groups: LiveGroupEntry[]
-  /** 合并前的原始频道条数 */
+  /** 合併前的原始頻道條數 */
   total: number
   sources: LiveSourceStat[]
 }
 
 /**
- * 一条直播线路的体检结果。
+ * 一條直播線路的體檢結果。
  *
- * 公开 IPTV 源里死链很多，所以界面上要能区分「确定能拉起来」和「没试过」：
- * 没试过的线路照常显示，确定拉不起来的排到最后、默认藏起来。
+ * 公開 IPTV 源裡失效連結很多，所以介面上要能區分「確定能拉起來」和「沒試過」：
+ * 沒試過的線路照常顯示，確定拉不起來的排到最後、預設藏起來。
  */
 export interface LiveHealth {
   ok: boolean
-  /** 探测耗时（毫秒） */
+  /** 探測耗時（毫秒） */
   ms: number
-  /** 探测时间戳 */
+  /** 探測時間戳 */
   at: number
-  /** master 播放列表里最高一档的分辨率高度，用来挑高画质的那条 */
+  /** master 播放列表裡最高一檔的解析度高度，用來挑高畫質的那條 */
   height?: number
-  /** master 播放列表里最高一档的码率 */
+  /** master 播放列表裡最高一檔的位元速率 */
   bandwidth?: number
-  /** 失败原因，例如 `HTTP 404` / `超时（6s）` */
+  /** 失敗原因，例如 `HTTP 404` / `超時（6s）` */
   error?: string
 }
 
 /**
- * 房间号频道的播放信息。
+ * 房間號頻道的播放資訊。
  *
- * 虎牙/抖音的 m3u8 地址带防盗链参数（wsSecret/wsTime、ttwid），几小时就过期，
- * 所以直播源里只写 `huya://10188` 这种房间号，真正地址等点时再换。
- * referer 是必须的：两个平台都校验 Referer，缺了直接 403。
+ * 虎牙/抖音的 m3u8 地址帶防盜鏈引數（wsSecret/wsTime、ttwid），幾小時就過期，
+ * 所以直播源裡只寫 `huya://10188` 這種房間號，真正地址等點時再換。
+ * referer 是必須的：兩個平台都校驗 Referer，缺了直接 403。
  */
 export interface LiveResolved {
-  /** 换出来的真实地址 */
+  /** 換出來的真實地址 */
   url: string
-  /** 播放时要带的 Referer */
+  /** 播放時要帶的 Referer */
   referer: string
-  /** 线路名，用于界面上提示换的是哪条线 */
+  /** 線路名，用於介面上提示換的是哪條線 */
   line?: string
 }
 
-/** 收藏的一部影片。键是 `${siteKey}::${vodId}` */
+/** 收藏的一部影片。鍵是 `${siteKey}::${vodId}` */
 export interface FavoriteItem {
   siteKey: string
   siteName: string
@@ -306,7 +306,7 @@ export interface FavoriteItem {
   addedAt: number
 }
 
-/** 一条观看历史，带上次看到第几条线路第几集以及播放进度 */
+/** 一條觀看歷史，帶上次看到第幾條線路第幾集以及播放進度 */
 export interface HistoryItem {
   siteKey: string
   siteName: string
@@ -316,28 +316,28 @@ export interface HistoryItem {
   lineIndex: number
   epIndex: number
   epName: string
-  /** 已播放秒数 */
+  /** 已播放秒數 */
   position: number
-  /** 总时长秒数，直播或未知时为 0 */
+  /** 總時長秒數，直播或未知時為 0 */
   duration: number
   updatedAt: number
 }
 
 /**
- * 合并后的一条观看历史：同一部剧在多个资源上看过时合成一条。
+ * 合併後的一條觀看歷史：同一部劇在多個資源上看過時合成一條。
  *
- * 分组发生在读取时（`listHistory`），磁盘上仍然是「一个源一条」，
- * 这样删掉某个源、或者换了订阅，都不会把别的源的进度一起弄丢。
+ * 分組發生在讀取時（`listHistory`），磁碟上仍然是「一個源一條」，
+ * 這樣刪掉某個源、或者換了訂閱，都不會把別的源的進度一起弄丟。
  */
 export interface HistoryGroup {
-  /** 归一化后的片名，同一部剧在不同站点上算出来的 key 相同 */
+  /** 歸一化後的片名，同一部劇在不同站點上算出來的 key 相同 */
   key: string
-  /** 展示用的片名，取主记录那一条 */
+  /** 展示用的片名，取主記錄那一條 */
   name: string
   pic?: string
-  /** 同一部剧在各资源上的记录，按最近看过排序 —— items[0] 就是主记录 */
+  /** 同一部劇在各資源上的記錄，按最近看過排序 —— items[0] 就是主記錄 */
   items: HistoryItem[]
-  /** 组里最新一次的观看时间 */
+  /** 組裡最新一次的觀看時間 */
   updatedAt: number
 }
 
@@ -347,32 +347,32 @@ export interface LibrarySnapshot {
 }
 
 export interface AppSettings {
-  /** 聚合搜索并发数 */
+  /** 聚合搜尋並行數 */
   concurrency: number
-  /** 单请求超时秒数 */
+  /** 單請求超時秒數 */
   timeout: number
   userAgent: string
   accent: string
   density: 'comfortable' | 'compact'
   sidebarCollapsed: boolean
-  /** 搜索结果里隐藏「解说 / 速看 / 混剪」这类二创内容 */
+  /** 搜尋結果裡隱藏「解說 / 速看 / 混剪」這類二創內容 */
   filterCommentary: boolean
   externalPlayer: ExternalPlayerConfig
   window: { width: number; height: number }
-  /** AI 剧情总结（DeepSeek） */
+  /** AI 劇情總結（DeepSeek） */
   ai: AiSettings
 }
 
 export interface AiSettings {
-  /** DeepSeek API Key。只存在本机 data/settings.json 里，不进代码、不上传 */
+  /** DeepSeek API Key。只存在本機 data/settings.json 裡，不進程式碼、不上傳 */
   apiKey: string
-  /** 模型名。截至写这段时可用的是 deepseek-flash / deepseek-v4-pro */
+  /** 模型名。截至寫這段時可用的是 deepseek-flash / deepseek-v4-pro */
   model: string
-  /** 接口地址，留空就用官方 https://api.deepseek.com */
+  /** 介面地址，留空就用官方 https://api.deepseek.com */
   baseUrl: string
 }
 
-/** 送给模型的一集资料。站点只提供整部剧的信息，没有分集字幕 */
+/** 送給模型的一集資料。站點只提供整部劇的資訊，沒有分集字幕 */
 export interface AiSummaryInput {
   vodName: string
   typeName?: string
@@ -382,10 +382,10 @@ export interface AiSummaryInput {
   director?: string
   score?: string
   remarks?: string
-  /** 整部剧的简介 vod_content */
+  /** 整部劇的簡介 vod_content */
   content?: string
   epName: string
-  /** 从 0 开始的集号 */
+  /** 從 0 開始的集號 */
   epIndex: number
   epTotal: number
   lineName?: string
@@ -399,11 +399,11 @@ export interface AiSummaryResult {
 }
 
 /**
- * 从正在播的 <video> 上抽的一帧。b64 是裸 base64（不带 data: 前缀），
- * 渲染进程抓帧后经 IPC 传给主进程拼成 image_url。
+ * 從正在播的 <video> 上抽的一幀。b64 是裸 base64（不帶 data: 字首），
+ * 渲染程序抓幀後經 IPC 傳給主程序拼成 image_url。
  */
 export interface AiFrame {
-  /** 这一帧在片中的时间点（秒） */
+  /** 這一幀在片中的時間點（秒） */
   t: number
   b64: string
 }
@@ -424,20 +424,20 @@ export interface TestResult {
   sample?: string
 }
 
-/* ---------- M2：聚合搜索 / 详情 / 播放 ---------- */
+/* ---------- M2：聚合搜尋 / 詳情 / 播放 ---------- */
 
-/** 单个站点的一次搜索结果 */
+/** 單個站點的一次搜尋結果 */
 export interface SiteSearchResult {
   siteKey: string
   siteName: string
   ok: boolean
   ms: number
-  /** 失败原因，或成功时的补充说明 */
+  /** 失敗原因，或成功時的補充說明 */
   message: string
   list: Vod[]
 }
 
-/** 边搜边回报的进度事件 */
+/** 邊搜邊回報的進度事件 */
 export interface SearchProgress {
   wd: string
   done: number
@@ -447,7 +447,7 @@ export interface SearchProgress {
 
 export interface SearchResponse {
   wd: string
-  /** 总耗时(ms) */
+  /** 總耗時(ms) */
   ms: number
   total: number
   results: SiteSearchResult[]
@@ -456,39 +456,39 @@ export interface SearchResponse {
 export interface PlayerInfo {
   name: string
   path: string
-  /** scan = 扫常见安装路径找到的；registry = 从系统文件关联里问出来的；manual = 设置里手填的 */
+  /** scan = 掃常見安裝路徑找到的；registry = 從系統檔案關聯裡問出來的；manual = 設定裡手填的 */
   source?: 'scan' | 'registry' | 'manual'
 }
 
 export interface SearchOptions {
-  /** 限定站点 key，不传则搜索全部可用站点 */
+  /** 限定站點 key，不傳則搜尋全部可用站點 */
   sites?: string[]
-  /** 单站点最多返回多少条 */
+  /** 單站點最多返回多少條 */
   limitPerSite?: number
   concurrency?: number
 }
 
-/* ---------- 分类浏览 ---------- */
+/* ---------- 分類瀏覽 ---------- */
 
-/** 站点自己分类树里的一个节点 */
+/** 站點自己分類樹裡的一個節點 */
 export interface SiteClass {
   id: string
   name: string
-  /** 父分类 id，顶级为 "0" */
+  /** 父分類 id，頂級為 "0" */
   pid: string
 }
 
-/** 一个站点在某个子分类下可查询的叶子分类 id */
+/** 一個站點在某個子分類下可查詢的葉子分類 id */
 export interface CategorySiteIds {
   siteKey: string
   siteName: string
-  /** 该站点在这个子分类下的叶子分类 id */
+  /** 該站點在這個子分類下的葉子分類 id */
   typeIds: string[]
 }
 
 /**
- * 大类下的子分类（动作片 / 韩剧 / 大陆综艺 …）。
- * 各站点的叫法不一样（韩剧 / 韩国剧、美剧 / 欧美剧），统一归一化后再按名字合并。
+ * 大類下的子分類（動作片 / 韓劇 / 大陸綜藝 …）。
+ * 各站點的叫法不一樣（韓劇 / 韓國劇、美劇 / 歐美劇），統一歸一化後再按名字合併。
  */
 export interface CategorySub {
   name: string
@@ -496,35 +496,35 @@ export interface CategorySub {
 }
 
 /**
- * 归并后的大类（电影 / 电视剧 / 动漫 …）。
- * 各站点的分类名和 id 都不一样，所以每个站点单独带一份可查询的分类 id 列表。
+ * 歸併後的大類（電影 / 電視劇 / 動漫 …）。
+ * 各站點的分類名和 id 都不一樣，所以每個站點單獨帶一份可查詢的分類 id 列表。
  */
 export interface CategoryBucket {
   name: string
-  /** 该大类下的子分类，「全部」不在里面，由界面自己加 */
+  /** 該大類下的子分類，「全部」不在裡面，由介面自己加 */
   subs: CategorySub[]
 }
 
 export interface CategoryPage {
   page: number
-  /** 已知的最大页码（各站点里最深的那个） */
+  /** 已知的最大頁碼（各站點裡最深的那個） */
   pageCount: number
   bucket: string
-  /** 选中的子分类名，空串表示「全部」 */
+  /** 選中的子分類名，空串表示「全部」 */
   sub: string
   results: SiteSearchResult[]
 }
 
-/** 首页的一个内容位（一行横向滑动的内容） */
+/** 首頁的一個內容位（一行橫向滑動的內容） */
 export interface HomeSection {
-  /** 去重用的标识：`站点key::分类id`，没有分类时是 `站点key::latest` */
+  /** 去重用的標識：`站點key::分類id`，沒有分類時是 `站點key::latest` */
   key: string
   title: string
-  /** config = 配置源的 home.sections 里写的；default = 没配时按每个可用源自动生成 */
+  /** config = 配置源的 home.sections 裡寫的；default = 沒配時按每個可用源自動生成 */
   origin: 'config' | 'default'
   siteKey?: string
   siteName?: string
   items: Vod[]
-  /** 有值表示这一条没拉起来，界面上只让这一行自己提示，不影响其它行 */
+  /** 有值表示這一條沒拉起來，介面上只讓這一行自己提示，不影響其它行 */
   error?: string
 }

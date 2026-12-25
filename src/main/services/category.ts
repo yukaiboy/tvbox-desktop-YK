@@ -6,124 +6,124 @@ import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
 
 /**
- * 分类浏览。
+ * 分類瀏覽。
  *
- * 每个采集站都有自己的分类树（`?ac=list` 返回的 `class` 数组，元素形如
- * `{type_id, type_name, type_pid}`）。同一个大类在各站点的叫法和 id 都不一样：
- *   非凡/电影天堂：电影片#1 连续剧#2 综艺片#3 动漫片#4
- *   量子资源：    电影片#1 连续剧#2 综艺片#3 动漫片#4 电影解说#35 体育#36 …
- *   素博资源：    电影#1 电视剧#2 动漫#3 综艺#4 纪录片#5 体育赛事#23 …
- * 所以这里把各站的分类归并到一组固定的中文大类（见 BUCKETS），
- * 大类下再按子分类（动作片 / 韩剧 / 大陆综艺 …）细分（见 SUBS）。
+ * 每個採集站都有自己的分類樹（`?ac=list` 返回的 `class` 陣列，元素形如
+ * `{type_id, type_name, type_pid}`）。同一個大類在各站點的叫法和 id 都不一樣：
+ *   非凡/電影天堂：電影片#1 連續劇#2 綜藝片#3 動漫片#4
+ *   量子資源：    電影片#1 連續劇#2 綜藝片#3 動漫片#4 電影解說#35 體育#36 …
+ *   素博資源：    電影#1 電視劇#2 動漫#3 綜藝#4 紀錄片#5 體育賽事#23 …
+ * 所以這裡把各站的分類歸併到一組固定的中文大類（見 BUCKETS），
+ * 大類下再按子分類（動作片 / 韓劇 / 大陸綜藝 …）細分（見 SUBS）。
  *
- * 三个实测结论决定了查询方式：
- *   1. 父分类 id 查不出东西（`t=1` 返回 0 条），必须展开到叶子分类；
- *   2. 重复的 t 参数是按 OR 处理的（`t=6&t=7` 的 total 等于两者各自之和），
- *      所以一次请求就能覆盖一个站点在某个分类下的全部叶子；
- *   3. **归并必须按叶子分类名来判**，不能只看顶层分类：天堂／量子的「记录片」
- *      挂在「电影片」下面，非凡／天堂的「短剧」挂在「连续剧」下面，量子／天堂的
- *      「动画片」也挂在「电影片」下面——只看顶层就会把这些全算进电影或电视剧。
+ * 三個實測結論決定了查詢方式：
+ *   1. 父分類 id 查不出東西（`t=1` 返回 0 條），必須展開到葉子分類；
+ *   2. 重複的 t 引數是按 OR 處理的（`t=6&t=7` 的 total 等於兩者各自之和），
+ *      所以一次請求就能覆蓋一個站點在某個分類下的全部葉子；
+ *   3. **歸併必須按葉子分類名來判**，不能只看頂層分類：天堂／量子的「記錄片」
+ *      掛在「電影片」下面，非凡／天堂的「短劇」掛在「連續劇」下面，量子／天堂的
+ *      「動畫片」也掛在「電影片」下面——只看頂層就會把這些全算進電影或電視劇。
  */
 
-/** 「作品类型」之外的分类，连同它整棵子树一起丢掉 */
-const SKIP = /(解说|演员|明星|资讯|新闻|预告|花絮|伦理|福利|写真|片花|榜单)/
+/** 「作品類型」之外的分類，連同它整棵子樹一起丟掉（同時相容簡繁來源） */
+const SKIP = /(解說|解说|演員|演员|明星|資訊|资讯|新聞|新闻|預告|预告|花絮|倫理|伦理|福利|寫真|写真|片花|榜單|榜单)/
 
 /**
- * 归并规则：从上往下第一个命中的就是结果，所以顺序有讲究
- * （「短剧」必须排在「电视剧」前面，否则会被「剧」吃掉）。
- * 「电影」里也不能写 `片$`：那会把「综艺片」「动漫片」「纪录片」全吃成电影。
+ * 歸併規則：從上往下第一個命中的就是結果，所以順序有講究
+ * （「短劇」必須排在「電視劇」前面，否則會被「劇」吃掉）。
+ * 「電影」裡也不能寫 `片$`：那會把「綜藝片」「動漫片」「紀錄片」全吃成電影。
  */
 const BUCKETS: Array<{ name: string; re: RegExp }> = [
-  { name: '电影', re: /电影|影院/ },
-  { name: '短剧', re: /短剧|微剧|竖屏/ },
-  { name: '纪录片', re: /纪录|记录|纪实/ },
-  { name: '动漫', re: /动漫|动画|番剧|漫画|漫剧/ },
-  { name: '综艺', re: /综艺|真人秀|脱口秀/ },
-  { name: '体育', re: /体育|赛事|足球|篮球|台球/ },
-  { name: '少儿', re: /少儿|儿童|亲子|幼教|益智/ },
-  { name: '电视剧', re: /电视剧|连续剧|电视|剧集|国产剧|美剧|韩剧|日剧|港剧|台剧|泰剧/ }
+  { name: '電影', re: /電影|电影|影院/ },
+  { name: '短劇', re: /短劇|短剧|微劇|微剧|豎屏|竖屏/ },
+  { name: '紀錄片', re: /紀錄|纪录|記錄|记录|紀實|纪实/ },
+  { name: '動漫', re: /動漫|动漫|動畫|动画|番劇|番剧|漫畫|漫画|漫劇|漫剧/ },
+  { name: '綜藝', re: /綜藝|综艺|真人秀|脫口秀|脱口秀/ },
+  { name: '體育', re: /體育|体育|賽事|赛事|足球|籃球|篮球|撞球|檯球|台球/ },
+  { name: '少兒', re: /少兒|少儿|兒童|儿童|親子|亲子|幼教|益智/ },
+  { name: '電視劇', re: /電視劇|电视剧|連續劇|连续剧|電視|电视|劇集|剧集|國產劇|国产剧|美劇|美剧|韓劇|韩剧|日劇|日剧|港劇|港剧|臺劇|台劇|台剧|泰劇|泰剧/ }
 ]
 
-/** 目录里大类的展示顺序 */
-const ORDER = ['电影', '电视剧', '动漫', '综艺', '纪录片', '短剧', '体育', '少儿']
+/** 目錄裡大類的展示順序 */
+const ORDER = ['電影', '電視劇', '動漫', '綜藝', '紀錄片', '短劇', '體育', '少兒']
 
 /**
- * 叶子名自己也命中某个大类、但它挂在另一个作品大类底下时的例外。
+ * 葉子名自己也命中某個大類、但它掛在另一個作品大類底下時的例外。
  *
- * 归并的主规则是「叶子名优先，认不出才往上找父分类」，这是为了救
- * `记录片`（挂在电影片下、该进纪录片）和 `短剧`（挂在连续剧下）。
- * 但同一条规则会把「电影片 → 动画片」判成动漫，而它放的其实是动画电影
- * （跟光速 / 素博的「动漫电影」是同一类东西），于是同一类内容裂成
- * 「电影 → 动画」和「动漫 → 动画片」两个区。
+ * 歸併的主規則是「葉子名優先，認不出才往上找父分類」，這是為了救
+ * `記錄片`（掛在電影片下、該進紀錄片）和 `短劇`（掛在連續劇下）。
+ * 但同一條規則會把「電影片 → 動畫片」判成動漫，而它放的其實是動畫電影
+ * （跟光速 / 素博的「動漫電影」是同一類東西），於是同一類內容裂成
+ * 「電影 → 動畫」和「動漫 → 動畫片」兩個區。
  *
- * 所以这里精确列出要跟着父分类走的叶子：父正则只对着祖先链匹配，
- * 别的站点真把「动画片」挂在「动漫片」下时不受影响。
+ * 所以這裡精確列出要跟著父分類走的葉子：父正規表達式只對著祖先鏈匹配，
+ * 別的站點真把「動畫片」掛在「動漫片」下時不受影響。
  */
 const LEAF_FOLLOWS_PARENT: Array<{ leaf: RegExp; parent: RegExp; bucket: string }> = [
-  { leaf: /^动画片$/, parent: /电影/, bucket: '电影' }
+  { leaf: /^(動畫片|动画片)$/, parent: /電影|电影/, bucket: '電影' }
 ]
 
 /**
- * 子分类归一表。各站点对同一个子分类的叫法差别很大
- * （韩剧 / 韩国剧、美剧 / 欧美剧、港澳剧 / 香港剧），
- * 不归一的话目录里会并排出现「韩剧」和「韩国剧」两个标签。
- * 没命中的就用叶子自己的名字，所以没见过的站点也能正常显示。
+ * 子分類歸一表。各站點對同一個子分類的叫法差別很大
+ * （韓劇 / 韓國劇、美劇 / 歐美劇、港澳劇 / 香港劇），
+ * 不歸一的話目錄裡會並排出現「韓劇」和「韓國劇」兩個標籤。
+ * 沒命中的就用葉子自己的名字，所以沒見過的站點也能正常顯示。
  */
 const SUBS: Record<string, Array<{ name: string; re: RegExp }>> = {
-  电影: [
-    { name: '动作', re: /动作/ },
-    { name: '喜剧', re: /喜剧/ },
-    { name: '爱情', re: /爱情/ },
+  電影: [
+    { name: '動作', re: /動作|动作/ },
+    { name: '喜劇', re: /喜劇|喜剧/ },
+    { name: '愛情', re: /愛情|爱情/ },
     { name: '科幻', re: /科幻/ },
-    { name: '恐怖', re: /恐怖|惊悚/ },
-    { name: '剧情', re: /剧情/ },
-    { name: '战争', re: /战争/ },
-    { name: '动画', re: /动画|动漫/ }
+    { name: '恐怖', re: /恐怖|驚悚|惊悚/ },
+    { name: '劇情', re: /劇情|剧情/ },
+    { name: '戰爭', re: /戰爭|战争/ },
+    { name: '動畫', re: /動畫|动画|動漫|动漫/ }
   ],
-  电视剧: [
-    { name: '国产', re: /国产|大陆/ },
-    { name: '香港', re: /香港|港澳|港剧/ },
-    { name: '台湾', re: /台湾|台剧/ },
-    { name: '韩国', re: /韩国|韩剧/ },
-    { name: '日本', re: /日本|日剧/ },
-    { name: '欧美', re: /欧美|美剧/ },
-    { name: '泰国', re: /泰国|泰剧/ },
-    { name: '海外', re: /海外|其他/ }
+  電視劇: [
+    { name: '國產', re: /國產|国产|大陸|大陆/ },
+    { name: '香港', re: /香港|港澳|港劇|港剧/ },
+    { name: '台灣', re: /臺灣|台灣|台湾|臺劇|台劇|台剧/ },
+    { name: '韓國', re: /韓國|韩国|韓劇|韩剧/ },
+    { name: '日本', re: /日本|日劇|日剧/ },
+    { name: '歐美', re: /歐美|欧美|美劇|美剧/ },
+    { name: '泰國', re: /泰國|泰国|泰劇|泰剧/ },
+    { name: '海外', re: /海外|其他|其它/ }
   ],
-  动漫: [
-    { name: '国产', re: /国产|中国/ },
-    { name: '日本', re: /日本|日韩/ },
-    { name: '欧美', re: /欧美/ },
-    { name: '港台', re: /港台/ },
+  動漫: [
+    { name: '國產', re: /國產|国产|中國|中国/ },
+    { name: '日本', re: /日本|日韓|日韩/ },
+    { name: '歐美', re: /歐美|欧美/ },
+    { name: '港台', re: /港臺|港台/ },
     { name: '海外', re: /海外/ },
-    { name: '动画电影', re: /电影/ },
-    { name: '动画片', re: /动画片/ }
+    { name: '動畫電影', re: /電影|电影/ },
+    { name: '動畫片', re: /動畫片|动画片/ }
   ],
-  综艺: [
-    { name: '大陆', re: /大陆|国产/ },
-    { name: '港台', re: /港台/ },
-    { name: '日韩', re: /日韩/ },
-    { name: '欧美', re: /欧美/ }
+  綜藝: [
+    { name: '大陸', re: /大陸|大陆|國產|国产/ },
+    { name: '港台', re: /港臺|港台/ },
+    { name: '日韓', re: /日韓|日韩/ },
+    { name: '歐美', re: /歐美|欧美/ }
   ],
-  体育: [
+  體育: [
     { name: '足球', re: /足球/ },
-    { name: '篮球', re: /篮球/ },
-    { name: '网球', re: /网球/ },
-    { name: '台球', re: /台球|斯诺克/ },
-    { name: '其他', re: /其他|综合/ }
+    { name: '籃球', re: /籃球|篮球/ },
+    { name: '網球', re: /網球|网球/ },
+    { name: '撞球', re: /撞球|檯球|台球|斯諾克|斯诺克/ },
+    { name: '其他', re: /其他|其它|綜合|综合/ }
   ],
-  短剧: [
-    { name: '擦边短剧', re: /擦边/ },
-    { name: '古装仙侠', re: /古装|仙侠/ },
-    { name: '现代都市', re: /现代|都市/ },
+  短劇: [
+    { name: '擦邊短劇', re: /擦邊|擦边/ },
+    { name: '古裝仙俠', re: /古裝|古装|仙俠|仙侠/ },
+    { name: '現代都市', re: /現代|现代|都市/ },
     { name: '穿越年代', re: /穿越|年代/ },
-    { name: '言情总裁', re: /言情|总裁/ },
-    { name: '重生民国', re: /重生|民国/ },
-    { name: '反转爽剧', re: /反转|爽剧/ },
-    { name: '脑洞悬疑', re: /脑洞|悬疑/ },
-    { name: '短剧', re: /短剧|微剧|竖屏/ }
+    { name: '言情總裁', re: /言情|總裁|总裁/ },
+    { name: '重生民國', re: /重生|民國|民国/ },
+    { name: '反轉爽劇', re: /反轉|反转|爽劇|爽剧/ },
+    { name: '腦洞懸疑', re: /腦洞|脑洞|懸疑|悬疑/ },
+    { name: '短劇', re: /短劇|短剧|微劇|微剧|豎屏|竖屏/ }
   ],
-  纪录片: [{ name: '纪录片', re: /纪录|记录|纪实/ }]
+  紀錄片: [{ name: '紀錄片', re: /紀錄|纪录|記錄|记录|紀實|纪实/ }]
 }
 
 interface ClassCacheEntry {
@@ -131,24 +131,24 @@ interface ClassCacheEntry {
   classes: SiteClass[]
 }
 
-/** 分类树半天不会变，缓存 10 分钟，免得每次进目录页都打一轮请求 */
+/** 分類樹半天不會變，快取 10 分鐘，免得每次進目錄頁都打一輪請求 */
 const CLASS_TTL = 10 * 60 * 1000
 const classCache = new Map<string, ClassCacheEntry>()
 const inflight = new Map<string, Promise<SiteClass[]>>()
-/** 换一次配置源就 +1，用来认出「还在飞的那次请求」属于上一套源 */
+/** 換一次配置源就 +1，用來認出「還在飛的那次請求」屬於上一套源 */
 let categoryGeneration = 0
 
 /**
- * 配置源一变就把分类树缓存清掉。
- * 缓存按站点 key 存，换一整套订阅后 key 不同本来也会自然失效，
- * 但「原地改掉某个源的地址」时 key 可能没变，而它的分类树已经换了，
- * 所以由 index.ts 在增删改/同步配置源时主动作废。
+ * 配置源一變就把分類樹快取清掉。
+ * 快取按站點 key 存，換一整套訂閱後 key 不同本來也會自然失效，
+ * 但「原地改掉某個源的地址」時 key 可能沒變，而它的分類樹已經換了，
+ * 所以由 index.ts 在增刪改/同步配置源時主動作廢。
  */
 export function clearCategoryCache(): void {
   classCache.clear()
   inflight.clear()
-  // inflight.clear() 只是让后来者重新发请求，**已经在飞的那次**跑完照样会
-  // 把结果写进 classCache —— 于是上一套源的分类树又盖回来了。用代次号挡住。
+  // inflight.clear() 只是讓後來者重新發請求，**已經在飛的那次**跑完照樣會
+  // 把結果寫進 classCache —— 於是上一套源的分類樹又蓋回來了。用代次號擋住。
   categoryGeneration++
 }
 
@@ -156,7 +156,7 @@ function str(value: unknown): string {
   return value === undefined || value === null ? '' : String(value).trim()
 }
 
-/** 把 `class` 数组归一化成 {id,name,pid}，缺字段的条目直接丢掉 */
+/** 把 `class` 陣列歸一化成 {id,name,pid}，缺欄位的條目直接丟掉 */
 export function normalizeClasses(raw: unknown): SiteClass[] {
   return asArray<Record<string, unknown>>(raw)
     .map((item) => ({
@@ -168,8 +168,8 @@ export function normalizeClasses(raw: unknown): SiteClass[] {
 }
 
 /**
- * 收集某个分类子树下的**叶子** id。
- * 有子分类就往下一路展开（父分类 id 查不出东西），没有子分类就用自己。
+ * 收集某個分類子樹下的**葉子** id。
+ * 有子分類就往下一路展開（父分類 id 查不出東西），沒有子分類就用自己。
  */
 export function leafIds(classes: SiteClass[], rootId: string): string[] {
   const children = classes.filter((c) => c.pid === rootId)
@@ -177,22 +177,22 @@ export function leafIds(classes: SiteClass[], rootId: string): string[] {
   return children.flatMap((c) => leafIds(classes, c.id))
 }
 
-/** 把站点自己的分类名归到固定大类 */
+/** 把站點自己的分類名歸到固定大類 */
 export function bucketOf(name: string): string | null {
   if (!name || SKIP.test(name)) return null
   for (const { name: bucket, re } of BUCKETS) if (re.test(name)) return bucket
   return null
 }
 
-/** 把叶子分类名归到某个大类下的子分类；没命中的就用它自己的名字 */
+/** 把葉子分類名歸到某個大類下的子分類；沒命中的就用它自己的名字 */
 export function subOf(bucket: string, leafName: string): string {
   for (const { name, re } of SUBS[bucket] ?? []) if (re.test(leafName)) return name
   return leafName
 }
 
 /**
- * 从叶子往上找它的祖先链（叶子自己排第一）。
- * 走到顶级（pid === '0'）或者父节点不存在就停，顺便用 depth 兜住脏数据造成的环。
+ * 從葉子往上找它的祖先鏈（葉子自己排第一）。
+ * 走到頂級（pid === '0'）或者父節點不存在就停，順便用 depth 兜住髒資料造成的環。
  */
 function ancestry(leaf: SiteClass, byId: Map<string, SiteClass>): SiteClass[] {
   const chain: SiteClass[] = []
@@ -205,18 +205,18 @@ function ancestry(leaf: SiteClass, byId: Map<string, SiteClass>): SiteClass[] {
   return chain
 }
 
-/** 归一化后的叶子：位于哪个大类、哪个子分类 */
+/** 歸一化後的葉子：位於哪個大類、哪個子分類 */
 interface Leaf {
   id: string
   bucket: string
   sub: string
-  /** 归一表里的位置，用来给子分类排稳定顺序 */
+  /** 歸一表裡的位置，用來給子分類排穩定順序 */
   order: number
 }
 
 function collectLeaves(classes: SiteClass[]): Leaf[] {
   const byId = new Map(classes.map((c) => [c.id, c]))
-  // 有子节点的都不是叶子
+  // 有子節點的都不是葉子
   const parents = new Set(classes.filter((c) => c.pid !== '0').map((c) => c.pid))
   const leaves: Leaf[] = []
 
@@ -224,11 +224,11 @@ function collectLeaves(classes: SiteClass[]): Leaf[] {
     if (parents.has(leaf.id)) continue
 
     const chain = ancestry(leaf, byId)
-    // 祖先链上只要有「解说 / 伦理 / 预告」这类非作品分类，整棵子树都丢掉
+    // 祖先鏈上只要有「解說 / 倫理 / 預告」這類非作品分類，整棵子樹都丟掉
     if (chain.some((c) => SKIP.test(c.name))) continue
 
-    // 叶子自己的名字优先，认不出来才往上找父分类（「动作片」→「电影片」）
-    // bucketOf 对 SKIP 名返回 null，所以这一步天然会跳过被挡的祖先
+    // 葉子自己的名字優先，認不出來才往上找父分類（「動作片」→「電影片」）
+    // bucketOf 對 SKIP 名返回 null，所以這一步天然會跳過被擋的祖先
     let bucket = chain.map((c) => bucketOf(c.name)).find((b): b is string => Boolean(b))
 
     const follow = LEAF_FOLLOWS_PARENT.find(
@@ -261,11 +261,11 @@ async function loadClasses(site: Site): Promise<SiteClass[]> {
       const payload = parseLooseJson(text)
       if (!isCmsOk(payload)) return []
       const classes = normalizeClasses((payload as Record<string, unknown>).class)
-      // 期间换过配置源就别写回缓存了，否则上一套源的分类树会盖住新的
+      // 期間換過配置源就別寫回快取了，否則上一套源的分類樹會蓋住新的
       if (gen === categoryGeneration) classCache.set(site.key, { at: Date.now(), classes })
       return classes
     } catch {
-      // 分类拉不到不该让整个目录页崩掉，当作这个站点没有目录
+      // 分類拉不到不該讓整個目錄頁崩掉，當作這個站點沒有目錄
       return []
     } finally {
       inflight.delete(site.key)
@@ -276,14 +276,14 @@ async function loadClasses(site: Site): Promise<SiteClass[]> {
   return task
 }
 
-/** 汇总各站点的分类，按「大类 → 子分类」归并后返回目录 */
+/** 彙總各站點的分類，按「大類 → 子分類」歸併後返回目錄 */
 export async function listCategories(): Promise<CategoryBucket[]> {
   const sites = (await getSites()).filter((s) => s.enabled && (s.type === 3 || s.type === 4))
   const trees = await Promise.all(
     sites.map(async (site) => ({ site, classes: await loadClasses(site) }))
   )
 
-  // 大类 → 子分类 → 站点 → 叶子 id
+  // 大類 → 子分類 → 站點 → 葉子 id
   const grouped = new Map<string, Map<string, Map<string, { name: string; ids: Set<string>; order: number }>>>()
 
   for (const { site, classes } of trees) {
@@ -308,7 +308,7 @@ export async function listCategories(): Promise<CategoryBucket[]> {
       if (!sitesOf.length) continue
       list.push({ name, sites: sitesOf, order: Math.min(...[...sitesOfSub.values()].map((v) => v.order)) })
     }
-    // 归一表里靠前的子分类排前面，表里没有的（站点自造的名字）按中文排到最后
+    // 歸一表裡靠前的子分類排前面，表裡沒有的（站點自造的名字）按中文排到最後
     list.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'zh-CN'))
     if (list.length) buckets.push({ name: bucket, subs: list.map(({ name, sites: s }) => ({ name, sites: s })) })
   }
@@ -327,7 +327,7 @@ function fail(site: Site, message: string, ms = 0): SiteSearchResult {
 
 interface SitePage {
   result: SiteSearchResult
-  /** 站点自己报的总页数，拿不到时退回「这一页满不满」的猜测 */
+  /** 站點自己報的總頁數，拿不到時退回「這一頁滿不滿」的猜測 */
   pageCount: number
 }
 
@@ -339,30 +339,30 @@ async function browseSite(
 ): Promise<SitePage> {
   const started = Date.now()
   try {
-    // ac=detail 会把 vod_play_url 一起带回来，详情页就不用再请求一次
+    // ac=detail 會把 vod_play_url 一起帶回來，詳情頁就不用再請求一次
     const url = buildCmsBrowseUrl(site, 'detail', typeIds, page)
     const text = await fetchText(url, { header: await resolveHeader(site, url) })
     const ms = Date.now() - started
     const payload = parseLooseJson(text)
     if (!isCmsOk(payload)) {
-      const msg = str((payload as Record<string, unknown>)?.msg) || '接口返回异常'
-      return { result: fail(site, `接口返回异常：${msg}`, ms), pageCount: 0 }
+      const msg = str((payload as Record<string, unknown>)?.msg) || '介面返回異常'
+      return { result: fail(site, `介面返回異常：${msg}`, ms), pageCount: 0 }
     }
     const body = payload as Record<string, unknown>
     const raw = asArray<Record<string, unknown>>(body.list)
     const list = raw.slice(0, limit).map((item) => cmsItemToVod(item, site))
-    // 多数采集站每页固定 20 条，和我们要的 limit 不一定一致，
-    // 所以页数优先读接口自己报的 pagecount，读不到才按「这一页满没满」猜
+    // 多數採集站每頁固定 20 條，和我們要的 limit 不一定一致，
+    // 所以頁數優先讀介面自己報的 pagecount，讀不到才按「這一頁滿沒滿」猜
     const reported = Number(body.pagecount)
     const pageCount = Number.isFinite(reported) && reported > 0 ? reported : list.length ? page + 1 : page
-    if (!list.length) return { result: fail(site, '这个分类下没有返回内容', ms), pageCount }
+    if (!list.length) return { result: fail(site, '這個分類下沒有返回內容', ms), pageCount }
     return {
       result: {
         siteKey: site.key,
         siteName: site.name,
         ok: true,
         ms,
-        message: `返回 ${list.length} 条`,
+        message: `返回 ${list.length} 條`,
         list
       },
       pageCount
@@ -373,9 +373,9 @@ async function browseSite(
 }
 
 /**
- * 把同一个站点上多个子分类的结果交替穿插成一条列表。
- * 直接首尾相接的话，第一屏会全是某个子分类的片子；交替取能让第一屏就有各种类型。
- * 顺带按 vod_id 去重（同一个片子在站点的多个分类下都可能出现）。
+ * 把同一個站點上多個子分類的結果交替穿插成一條列表。
+ * 直接首尾相接的話，第一屏會全是某個子分類的片子；交替取能讓第一屏就有各種型別。
+ * 順帶按 vod_id 去重（同一個片子在站點的多個分類下都可能出現）。
  */
 function interleave(lists: Vod[][]): Vod[] {
   const out: Vod[] = []
@@ -393,24 +393,24 @@ function interleave(lists: Vod[][]): Vod[] {
 }
 
 /**
- * 打开某个大类（可选某个子分类）的一页。
- * `sub` 传空串表示「全部」，这时会把该大类下**每个**子分类都查一遍再合并。
+ * 開啟某個大類（可選某個子分類）的一頁。
+ * `sub` 傳空串表示「全部」，這時會把該大類下**每個**子分類都查一遍再合併。
  */
 export async function browseCategory(bucket: string, sub = '', page = 1): Promise<CategoryPage> {
   const categories = await listCategories()
   const target = categories.find((c) => c.name === bucket)
-  if (!target) throw new Error(`没有找到「${bucket}」这个分类`)
+  if (!target) throw new Error(`沒有找到「${bucket}」這個分類`)
 
   const picked = sub ? target.subs.filter((s) => s.name === sub) : target.subs
-  if (!picked.length) throw new Error(`「${bucket}」下没有「${sub}」这个子分类`)
+  if (!picked.length) throw new Error(`「${bucket}」下沒有「${sub}」這個子分類`)
 
   const limit = 30
   const all = await getSites()
   const byKey = new Map(all.map((s) => [s.key, s]))
 
-  // 一个子分类一个请求。**不能把多个叶子 id 塞进同一次请求**：重复的 t 参数
-  // 服务端只认最后一个（实测 t=6&t=7 的 total 等于 t=7，返回的也全是喜剧片），
-  // 所以「全部」只能分开查、拿回结果以后自己合并。
+  // 一個子分類一個請求。**不能把多個葉子 id 塞進同一次請求**：重複的 t 引數
+  // 服務端只認最後一個（實測 t=6&t=7 的 total 等於 t=7，返回的也全是喜劇片），
+  // 所以「全部」只能分開查、拿回結果以後自己合併。
   interface Job {
     siteKey: string
     siteName: string
@@ -439,7 +439,7 @@ export async function browseCategory(bucket: string, sub = '', page = 1): Promis
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()))
 
-  // 按站点归拢，同一站点的多个子分类合并成一条结果（界面上一站一个 chip）
+  // 按站點歸攏，同一站點的多個子分類合併成一條結果（介面上一站一個 chip）
   const perSite = new Map<string, { siteName: string; results: SiteSearchResult[] }>()
   for (let i = 0; i < jobs.length; i++) {
     const slot = perSite.get(jobs[i].siteKey) ?? { siteName: jobs[i].siteName, results: [] }
@@ -448,8 +448,8 @@ export async function browseCategory(bucket: string, sub = '', page = 1): Promis
   }
 
   const results: SiteSearchResult[] = []
-  // 一个站点能翻多深，取决于它**最浅**的那个子分类——只有每个子分类都还有第 N 页，
-  // 合并出来的第 N 页才是完整的
+  // 一個站點能翻多深，取決於它**最淺**的那個子分類——只有每個子分類都還有第 N 頁，
+  // 合併出來的第 N 頁才是完整的
   const siteDepth: number[] = []
   for (const [siteKey, slot] of perSite) {
     const ok = slot.results.filter((r) => r.ok)
@@ -461,7 +461,7 @@ export async function browseCategory(bucket: string, sub = '', page = 1): Promis
           siteName: slot.siteName,
           ok: false,
           ms: 0,
-          message: '这个分类下没有返回内容',
+          message: '這個分類下沒有返回內容',
           list: []
         }
       )
@@ -476,12 +476,12 @@ export async function browseCategory(bucket: string, sub = '', page = 1): Promis
       siteName: slot.siteName,
       ok: true,
       ms: Math.max(...slot.results.map((r) => r.ms)),
-      message: `返回 ${list.length} 条`,
+      message: `返回 ${list.length} 條`,
       list
     })
   }
 
-  // 各站点能翻到的深度不一样，取最深的那个，界面上至少能一直翻到某一站到底
+  // 各站點能翻到的深度不一樣，取最深的那個，介面上至少能一直翻到某一站到底
   const pageCount = Math.max(page, ...siteDepth)
   return { page, pageCount, bucket, sub, results }
 }

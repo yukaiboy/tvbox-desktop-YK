@@ -3,8 +3,8 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 /**
- * 极简 JSON 文件存储：内存缓存 + 防抖落盘。
- * 不引入原生数据库模块，保证 clone 下来就能跑。
+ * 極簡 JSON 檔案儲存：記憶體快取 + 防抖落盤。
+ * 不引入原生資料庫模組，保證 clone 下來就能跑。
  */
 
 const memory = new Map<string, unknown>()
@@ -59,13 +59,13 @@ export async function flushStore(name?: string): Promise<void> {
         await fs.writeFile(tmp, JSON.stringify(memory.get(n), null, 2), 'utf-8')
         await fs.rename(tmp, fileOf(n))
       } catch (err) {
-        console.error(`[store] 写入 ${n}.json 失败`, err)
+        console.error(`[store] 寫入 ${n}.json 失敗`, err)
       }
     })
   )
 }
 
-/** 供调试与「打开数据目录」使用 */
+/** 供除錯與「開啟資料目錄」使用 */
 export function storePath(name: string): string {
   return fileOf(name)
 }

@@ -1,15 +1,15 @@
 import type { SiteType } from './types'
 
-/** 站点类型的中文说明，主进程与界面共用，避免两处文案不一致 */
+/** 站點型別的中文說明，主程序與介面共用，避免兩處文案不一致 */
 export const SITE_TYPE_LABEL: Record<SiteType, string> = {
   0: '需 Spider',
-  1: '网页规则',
-  2: '未知类型',
-  3: '苹果CMS',
-  4: 'CMS 变体'
+  1: '網頁規則',
+  2: '未知型別',
+  3: '蘋果CMS',
+  4: 'CMS 變體'
 }
 
-/** 徽标配色，对应 global.css 里的 tag-* 类 */
+/** 徽標配色，對應 global.css 裡的 tag-* 類 */
 export const SITE_TYPE_TAG: Record<SiteType, string> = {
   0: 'tag-warn',
   1: 'tag-accent',

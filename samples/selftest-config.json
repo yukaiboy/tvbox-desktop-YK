@@ -1,23 +1,23 @@
 {
   "format": "tvbox-desktop/1",
-  "name": "本地自检配置（仅供开发验证用）",
-  "notice": "站点全部指向 127.0.0.1:8899 的本地桩服务器，用于端到端验证解析与连通性测试。",
+  "name": "本地自檢配置（僅供開發驗證用）",
+  "notice": "站點全部指向 127.0.0.1:8899 的本地樁伺服器，用於端到端驗證解析與連通性測試。",
   "sites": [
     {
       "key": "self_cms_base",
-      "name": "自检·基地址式苹果CMS",
+      "name": "自檢·基地址式蘋果CMS",
       "type": "cms",
       "api": "http://127.0.0.1:8899/api.php/provide/vod"
     },
     {
       "key": "self_cms_tpl",
-      "name": "自检·占位符式苹果CMS",
+      "name": "自檢·佔位符式蘋果CMS",
       "type": 3,
       "api": "http://127.0.0.1:8899/api.php/provide/vod?ac={ac}&t={t}&pg={pg}&wd={wd}"
     },
     {
       "key": "self_html_ok",
-      "name": "自检·网页规则站（选择器可匹配）",
+      "name": "自檢·網頁規則站（選擇器可匹配）",
       "type": "html",
       "api": "http://127.0.0.1:8899/search?wd={wd}",
       "rules": {
@@ -34,29 +34,29 @@
     },
     {
       "key": "self_html_bad",
-      "name": "自检·网页规则站（选择器失效）",
+      "name": "自檢·網頁規則站（選擇器失效）",
       "type": "html",
       "api": "http://127.0.0.1:8899/search?wd={wd}",
       "rules": { "list": ".does-not-exist li" }
     },
     {
       "key": "self_cms_bad",
-      "name": "自检·接口返回异常码",
+      "name": "自檢·介面返回異常碼",
       "type": "cms",
       "api": "http://127.0.0.1:8899/api-bad.php/provide/vod"
     }
   ],
   "lives": [
-    { "name": "自检直播源（txt）", "type": 0, "url": "http://127.0.0.1:8899/live.txt" },
-    { "name": "自检直播源（m3u）", "type": 1, "url": "http://127.0.0.1:8899/live.m3u" }
+    { "name": "自檢直播源（txt）", "type": 0, "url": "http://127.0.0.1:8899/live.txt" },
+    { "name": "自檢直播源（m3u）", "type": 1, "url": "http://127.0.0.1:8899/live.m3u" }
   ],
-  "parses": [{ "name": "自检解析", "type": 1, "url": "http://127.0.0.1:8899/jx?url=" }],
+  "parses": [{ "name": "自檢解析", "type": 1, "url": "http://127.0.0.1:8899/jx?url=" }],
   "tvboxDesktop": {
     "home": {
       "sections": [
-        { "title": "自检·最近更新（按站点 key）", "site": "self_cms_base" },
-        { "title": "自检·分类推荐（按中文名 + 指定分类）", "site": "自检·占位符式苹果CMS", "typeId": 6 },
-        { "title": "自检·写了个不存在的源", "site": "这个站点不存在" }
+        { "title": "自檢·最近更新（按站點 key）", "site": "self_cms_base" },
+        { "title": "自檢·分類推薦（按中文名 + 指定分類）", "site": "自檢·佔位符式蘋果CMS", "typeId": 6 },
+        { "title": "自檢·寫了個不存在的源", "site": "這個站點不存在" }
       ]
     }
   },

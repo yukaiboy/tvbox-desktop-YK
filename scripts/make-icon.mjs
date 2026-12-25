@@ -1,6 +1,6 @@
-// 生成应用图标：build/icon.png（512×512）+ build/icon.ico（16/24/32/48/64/128/256）
-// 造型与界面左上角 logo 一致：蓝色渐变圆角方块 + 白色圆角播放三角。
-// 不依赖任何外部库，PNG 用 zlib 自己编，ICO 直接内嵌 PNG。
+// 生成應用圖示：build/icon.png（512×512）+ build/icon.ico（16/24/32/48/64/128/256）
+// 造型與介面左上角 logo 一致：藍色漸變圓角方塊 + 白色圓角播放三角。
+// 不依賴任何外部庫，PNG 用 zlib 自己編，ICO 直接內嵌 PNG。
 import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const build = join(root, 'build')
 mkdirSync(build, { recursive: true })
 
-// ---------- 几何（都写在 512×512 的设计坐标里，再按比例缩放） ----------
+// ---------- 幾何（都寫在 512×512 的設計座標裡，再按比例縮放） ----------
 
 const RECT = { x0: 26, y0: 26, x1: 486, y1: 486, r: 116 }
 const TRI = [
@@ -63,7 +63,7 @@ function distToSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(dx, dy)
 }
 
-// 圆角三角形 = 三角形与半径 r 的圆盘的闵可夫斯基和
+// 圓角三角形 = 三角形與半徑 r 的圓盤的閔可夫斯基和
 function insideRoundedTriangle(x, y, k) {
   if (insideTriangle(x, y, k)) return true
   const r = TRI_R * k
@@ -76,7 +76,7 @@ function insideRoundedTriangle(x, y, k) {
   return false
 }
 
-// ---------- 渲染：SS×SS 超采样抗锯齿 ----------
+// ---------- 渲染：SS×SS 超取樣抗鋸齒 ----------
 
 const SS = 4
 
@@ -111,7 +111,7 @@ function render(size) {
       const total = SS * SS
       const i = (py * size + px) * 4
       if (a === 0) continue
-      // 颜色按覆盖到的子样本平均，alpha 按覆盖率
+      // 顏色按覆蓋到的子樣本平均，alpha 按覆蓋率
       out[i] = Math.round(r / a)
       out[i + 1] = Math.round(g / a)
       out[i + 2] = Math.round(b / a)
@@ -121,7 +121,7 @@ function render(size) {
   return out
 }
 
-// ---------- PNG 编码 ----------
+// ---------- PNG 編碼 ----------
 
 const CRC_TABLE = (() => {
   const t = new Int32Array(256)
@@ -171,7 +171,7 @@ function encodePng(size, rgba) {
   ])
 }
 
-// ---------- 输出 ----------
+// ---------- 輸出 ----------
 
 const png512 = encodePng(512, render(512))
 writeFileSync(join(build, 'icon.png'), png512)

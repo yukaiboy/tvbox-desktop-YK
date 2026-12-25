@@ -34,9 +34,9 @@ export function Player(): JSX.Element {
   const [loading, setLoading] = useState(true)
   const [hint, setHint] = useState('')
   const [finding, setFinding] = useState(false)
-  /** 正在向解析接口换地址 */
+  /** 正在向解析介面換地址 */
   const [resolving, setResolving] = useState(false)
-  /** 这一次是靠哪条路换出的地址，或者为什么没换出来 */
+  /** 這一次是靠哪條路換出的地址，或者為什麼沒換出來 */
   const [resolveNote, setResolveNote] = useState('')
 
   const detail = details[detailKey(siteKey, vodId)]
@@ -73,11 +73,11 @@ export function Player(): JSX.Element {
     }
   }, [siteKey, vodId, loadDetail])
 
-  // 换集时重建播放器实例：Artplayer 的 url 不支持热切换 hls 流。
+  // 換集時重建播放器例項：Artplayer 的 url 不支援熱切換 hls 流。
   //
-  // 很多采集站的线路给的不是直链，而是一个分享页地址（素博的 subyun 线路就是
-  // https://play.xluuss.com/play/nelOoxJd 这种）。这种地址直接丢给 Artplayer 只会报错，
-  // 所以先让主进程解析一遍：它通常自己读一遍那个页面就能拿到 m3u8，读不出来才问解析接口。
+  // 很多採集站的線路給的不是直連網址，而是一個分享頁地址（素博的 subyun 線路就是
+  // https://play.xluuss.com/play/nelOoxJd 這種）。這種地址直接丟給 Artplayer 只會報錯，
+  // 所以先讓主程序解析一遍：它通常自己讀一遍那個頁面就能拿到 m3u8，讀不出來才問解析介面。
   useEffect(() => {
     const el = containerRef.current
     if (!el || !episode) return
@@ -92,8 +92,8 @@ export function Player(): JSX.Element {
     let lastSaved = 0
     const raw = episode.url
 
-    // 观看记录：进播放页就先记一条（position 0），之后由 timeupdate 定时刷新进度。
-    // 用 5 秒节流，否则 timeupdate 每 250ms 触发一次会把 store 和磁盘写爆。
+    // 觀看記錄：進播放頁就先記一條（position 0），之後由 timeupdate 定時重新整理進度。
+    // 用 5 秒節流，否則 timeupdate 每 250ms 觸發一次會把 store 和磁碟寫爆。
     const save = (force = false): void => {
       if (!art) return
       const now = Date.now()
@@ -117,7 +117,7 @@ export function Player(): JSX.Element {
       art = createArt(el, { url, referer, accent: settings?.accent })
       artRef.current = art
       art.on('video:error', () => {
-        setError('视频加载失败，可能是地址已失效、需要 Referer，或者需要解析接口。')
+        setError('影片載入失敗，可能是地址已失效、需要 Referer，或者需要解析介面。')
       })
       save(true)
       art.on('video:timeupdate', () => save())
@@ -137,13 +137,13 @@ export function Player(): JSX.Element {
         if (r.ok) {
           setResolveNote(
             r.direct
-              ? '这个地址本来就是直链'
-              : `「${r.parseName ?? '解析接口'}」换出了播放地址 · ${r.ms}ms`
+              ? '這個地址本來就是直連網址'
+              : `「${r.parseName ?? '解析介面'}」換出了播放地址 · ${r.ms}ms`
           )
           mount(r.url)
         } else {
-          setResolveNote(r.error ?? '没能换出播放地址')
-          setError(`这条线路给的不是直链，也没能解析出播放地址：${r.error ?? ''}`)
+          setResolveNote(r.error ?? '沒能換出播放地址')
+          setError(`這條線路給的不是直連網址，也沒能解析出播放地址：${r.error ?? ''}`)
         }
       } catch (err) {
         if (alive) setError((err as Error).message)
@@ -158,8 +158,8 @@ export function Player(): JSX.Element {
       artRef.current = null
       art?.destroy(false)
     }
-    // 依赖只留 url / referer / accent：把 detail 的字段放进依赖会让详情加载完成后
-    // 重建播放器实例，正在播的流会被打断。
+    // 依賴只留 url / referer / accent：把 detail 的欄位放進依賴會讓詳情載入完成後
+    // 重建播放器例項，正在播的流會被打斷。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [episode?.url, referer, settings?.accent])
 
@@ -170,26 +170,26 @@ export function Player(): JSX.Element {
         episode.url,
         `${detail?.vod_name ?? ''} ${episode.name}`.trim()
       )
-      notify(`已交给外部播放器：${result.player.split(/[\\/]/).pop()}`, 'success')
+      notify(`已交給外部播放器：${result.player.split(/[\\/]/).pop()}`, 'success')
     } catch (err) {
       notify((err as Error).message, 'danger')
     }
   }, [episode, detail?.vod_name, notify])
 
-  /** 把地址丢给系统默认浏览器 / 下载器 */
+  /** 把地址丟給系統預設瀏覽器 / 下載器 */
   const openInBrowser = useCallback(async (): Promise<void> => {
     if (!episode) return
     try {
       await window.api.openExternal(episode.url)
-      notify('已用系统默认浏览器打开这个地址', 'success')
+      notify('已用系統預設瀏覽器開啟這個地址', 'success')
     } catch (err) {
       notify((err as Error).message, 'danger')
     }
   }, [episode, notify])
 
   /**
-   * 同一部影片的全部片源，用来在播放页直接换源。
-   * 当前这条永远排第一个（即使它没出现在搜索结果里）。
+   * 同一部影片的全部片源，用來在播放頁直接換源。
+   * 當前這條永遠排第一個（即使它沒出現在搜尋結果裡）。
    */
   const sources = useMemo(() => {
     if (!detail) return []
@@ -202,7 +202,7 @@ export function Player(): JSX.Element {
     )
   }, [searchResults, detail, siteKey, vodId, sites, filterCommentary])
 
-  /** 直接打开播放页（没走过搜索）时，按片名现搜一次来找其它片源 */
+  /** 直接開啟播放頁（沒走過搜尋）時，按片名現搜一次來找其它片源 */
   const findSources = useCallback(async (): Promise<void> => {
     if (!detail?.vod_name) return
     setFinding(true)
@@ -213,9 +213,9 @@ export function Player(): JSX.Element {
     }
   }, [detail?.vod_name, runSearch])
 
-  // 从别的片源切过来时链接只带 /0/0，而第 0 条线路常常是网页分享页。
-  // 只在「第 0 线路 + 第 0 集 + 当前地址不是直链」时自动纠一次，
-  // 用户自己选的线路不会被改掉。
+  // 從別的片源切過來時連結只帶 /0/0，而第 0 條線路常常是網頁分享頁。
+  // 只在「第 0 線路 + 第 0 集 + 當前地址不是直連網址」時自動糾一次，
+  // 使用者自己選的線路不會被改掉。
   const autoFixed = useRef('')
   useEffect(() => {
     if (!detail || lineIndex !== 0 || epIndex !== 0) return
@@ -230,8 +230,8 @@ export function Player(): JSX.Element {
     })
   }, [detail, lineIndex, epIndex, siteKey, vodId, navigate])
 
-  // 当前线路放不了、但另一条线路看起来是直链时，给一个一键切换的入口。
-  // 这个 useMemo 必须在下面任何提前 return 之前，否则会打乱 hooks 顺序。
+  // 當前線路放不了、但另一條線路看起來是直連網址時，給一個一鍵切換的入口。
+  // 這個 useMemo 必須在下面任何提前 return 之前，否則會打亂 hooks 順序。
   const direct = isDirectMedia(episode?.url ?? '')
   const betterLine = useMemo(() => {
     if (direct || !detail) return -1
@@ -244,7 +244,7 @@ export function Player(): JSX.Element {
       <div className="page">
         <div className="detail-loading">
           <span className="spin" />
-          正在准备播放…
+          正在準備播放…
         </div>
       </div>
     )
@@ -255,7 +255,7 @@ export function Player(): JSX.Element {
       <div className="page">
         <EmptyState
           icon={<Icon name="alert" size={26} />}
-          title="无法播放"
+          title="無法播放"
           desc={error}
           actions={
             <button type="button" className="btn" onClick={() => navigate(-1)}>
@@ -272,14 +272,14 @@ export function Player(): JSX.Element {
       <div className="page">
         <EmptyState
           icon={<Icon name="screen-off" size={26} />}
-          title="找不到这一集"
-          desc="线路或剧集可能已经变更，回到详情页重新选择。"
+          title="找不到這一集"
+          desc="線路或劇集可能已經變更，回到詳情頁重新選擇。"
           actions={
             <Link
               className="btn btn-primary"
               to={`/detail/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}`}
             >
-              回到详情页
+              回到詳情頁
             </Link>
           }
         />
@@ -317,7 +317,7 @@ export function Player(): JSX.Element {
             {resolving ? (
               <div className="player-stage-note">
                 <span className="spin" />
-                这条线路给的不是直链，正在换播放地址…
+                這條線路給的不是直連網址，正在換播放地址…
               </div>
             ) : null}
           </div>
@@ -355,12 +355,12 @@ export function Player(): JSX.Element {
               className="btn btn-sm"
               onClick={() => {
                 void navigator.clipboard.writeText(episode.url).then(
-                  () => setHint('地址已复制到剪贴板'),
-                  () => setHint('复制失败，可以手动选中下面的地址')
+                  () => setHint('地址已複製到剪貼簿'),
+                  () => setHint('複製失敗，可以手動選中下面的地址')
                 )
               }}
             >
-              <Icon name="link" size={13} /> 复制地址
+              <Icon name="link" size={13} /> 複製地址
             </button>
           </div>
 
@@ -368,7 +368,7 @@ export function Player(): JSX.Element {
 
           {!direct && betterLine >= 0 ? (
             <div className="banner banner-info">
-              这条线路放不出来时，可以试试
+              這條線路放不出來時，可以試試
               <Link
                 to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${betterLine}/0`}
               >
@@ -382,17 +382,17 @@ export function Player(): JSX.Element {
           <button
             type="button"
             className="player-url mono"
-            title={`点击用系统默认浏览器打开：\n${episode.url}`}
+            title={`點選用系統預設瀏覽器開啟：\n${episode.url}`}
             onClick={() => void openInBrowser()}
           >
             <span className="player-url-text">{episode.url}</span>
             <span className="player-url-go">
               <Icon name="external" size={12} />
-              浏览器打开
+              瀏覽器開啟
             </span>
           </button>
 
-          {/* key 带上集号：换集时直接重建组件，总结结果不会串到下一集 */}
+          {/* key 帶上集號：換集時直接重建元件，總結結果不會串到下一集 */}
           <AiSummary
             key={`${siteKey}/${vodId}/${lineIndex}/${epIndex}`}
             hasKey={(settings?.ai?.apiKey ?? '').trim().length > 0}
@@ -431,7 +431,7 @@ export function Player(): JSX.Element {
             <div className="player-side-label">
               <span>片源</span>
               {sources.length > 1 ? (
-                <span className="text-3 fs-12">{sources.length} 个</span>
+                <span className="text-3 fs-12">{sources.length} 個</span>
               ) : null}
             </div>
             {sources.length > 1 ? (
@@ -439,7 +439,7 @@ export function Player(): JSX.Element {
                 {sources.map((v) => {
                   const active = v.siteKey === siteKey && v.vod_id === vodId
                   const title = v.vod_name && v.vod_name !== detail.vod_name
-                    ? `${v.siteName}（该源片名：${v.vod_name}）`
+                    ? `${v.siteName}（該源片名：${v.vod_name}）`
                     : v.siteName
                   return active ? (
                     <span
@@ -454,7 +454,7 @@ export function Player(): JSX.Element {
                     <Link
                       key={`${v.siteKey}/${v.vod_id}`}
                       className="chip chip-source"
-                      title={`${title} · 点一下换到这个源`}
+                      title={`${title} · 點一下換到這個源`}
                       to={`/play/${encodeURIComponent(v.siteKey)}/${encodeURIComponent(v.vod_id)}/0/0`}
                     >
                       {v.siteName}
@@ -464,7 +464,7 @@ export function Player(): JSX.Element {
               </div>
             ) : (
               <div className="player-sources-empty">
-                <span className="text-3 fs-12">只找到这一个片源</span>
+                <span className="text-3 fs-12">只找到這一個片源</span>
                 <button
                   type="button"
                   className="btn btn-sm"

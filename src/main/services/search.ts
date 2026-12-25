@@ -8,7 +8,7 @@ import { getSites, resolveHeader } from './sites'
 
 const DEFAULT_LIMIT = 30
 
-/** 搜索请求的取消令牌：发起新搜索时旧的那一批会自行停下 */
+/** 搜尋請求的取消令牌：發起新搜尋時舊的那一批會自行停下 */
 let currentToken = 0
 
 export function cancelSearch(): void {
@@ -19,7 +19,7 @@ function fail(site: Site, message: string, ms = 0): SiteSearchResult {
   return { siteKey: site.key, siteName: site.name, ok: false, ms, message, list: [] }
 }
 
-/** 把苹果CMS 返回的一条记录归一化成 Vod */
+/** 把蘋果CMS 返回的一條記錄歸一化成 Vod */
 export function cmsItemToVod(raw: Record<string, unknown>, site: Site): Vod {
   const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v).trim())
   return {
@@ -40,16 +40,16 @@ export function cmsItemToVod(raw: Record<string, unknown>, site: Site): Vod {
 }
 
 async function searchCms(site: Site, wd: string, limit: number, timeout: number): Promise<Vod[]> {
-  // 搜索用 ac=detail：MacCMS V10 的 detail 同时支持 wd 关键词，且一次就带回
-  // vod_play_url，省掉一次详情请求。只有配置作者在模板里写了 {ac} 时，才按
-  // TVBox 惯例填 videolist（部分老版本 CMS 只认这个写法）。
+  // 搜尋用 ac=detail：MacCMS V10 的 detail 同時支援 wd 關鍵詞，且一次就帶回
+  // vod_play_url，省掉一次詳情請求。只有配置作者在模板裡寫了 {ac} 時，才按
+  // TVBox 慣例填 videolist（部分老版本 CMS 只認這個寫法）。
   const ac = /\{ac\}/i.test(site.api) ? 'videolist' : 'detail'
   const url = buildCmsUrl(site, { ac, wd, pg: 1 })
   const header = await resolveHeader(site, url)
   const text = await fetchText(url, { header, timeout })
   const payload = parseLooseJson<Record<string, unknown>>(text)
   if (!isCmsOk(payload)) {
-    throw new Error(`接口返回异常：${String(payload?.msg ?? 'code 非成功')}`)
+    throw new Error(`介面返回異常：${String(payload?.msg ?? 'code 非成功')}`)
   }
   return asArray<Record<string, unknown>>(payload.list)
     .slice(0, limit)
@@ -61,14 +61,14 @@ async function searchHtml(site: Site, wd: string, limit: number, timeout: number
   const template = (site.rules?.search || site.api).trim()
   const target = template.replace(/\{(wd|kw|key|keyword)\}/gi, encodeURIComponent(wd))
   if (!/^https?:\/\//i.test(target)) {
-    throw new Error('网页规则站缺少可请求的搜索地址')
+    throw new Error('網頁規則站缺少可請求的搜尋地址')
   }
   const header = await resolveHeader(site, target)
   const text = await fetchText(target, { header, timeout })
   const $ = cheerio.load(text)
   const rules = site.rules ?? {}
   const nodes = $((rules.list || '').trim())
-  if (!nodes.length) throw new Error('列表选择器没有匹配到节点，规则可能已失效')
+  if (!nodes.length) throw new Error('列表選擇器沒有匹配到節點，規則可能已失效')
 
   const out: Vod[] = []
   nodes.slice(0, limit).each((_i, el) => {
@@ -77,8 +77,8 @@ async function searchHtml(site: Site, wd: string, limit: number, timeout: number
     const name = extract($, node, rules.name, target, ['Text'])
     if (!name) return
     out.push({
-      // 网页规则站没有稳定的数字 id，直接把详情页地址当作 id。
-      // 这样详情页不需要再猜一次地址，也不会因为站点改版而失效。
+      // 網頁規則站沒有穩定的數字 id，直接把詳情頁地址當作 id。
+      // 這樣詳情頁不需要再猜一次地址，也不會因為站點改版而失效。
       vod_id: link || name,
       vod_name: name,
       vod_pic: extract($, node, rules.pic, target, ['data-src', 'data-original', 'src']),
@@ -97,7 +97,7 @@ async function searchHtml(site: Site, wd: string, limit: number, timeout: number
   return out
 }
 
-/** 搜索单个站点；任何异常都收敛成一个 ok:false 的结果，不影响其它站点 */
+/** 搜尋單個站點；任何異常都收斂成一個 ok:false 的結果，不影響其它站點 */
 export async function searchSite(
   site: Site,
   wd: string,
@@ -105,8 +105,8 @@ export async function searchSite(
 ): Promise<SiteSearchResult> {
   const start = Date.now()
   if (site.unsupported) return fail(site, site.unsupported)
-  if (!site.searchable) return fail(site, '该站点已关闭搜索')
-  if (!site.api) return fail(site, '站点未配置接口地址')
+  if (!site.searchable) return fail(site, '該站點已關閉搜尋')
+  if (!site.api) return fail(site, '站點未配置介面地址')
 
   try {
     const timeout = site.timeout ?? (await getSettings()).timeout
@@ -116,7 +116,7 @@ export async function searchSite(
     } else if (site.type === 1) {
       list = await searchHtml(site, wd, limit, timeout)
     } else {
-      return fail(site, site.unsupported ?? '该类型暂不支持搜索')
+      return fail(site, site.unsupported ?? '該型別暫不支援搜尋')
     }
     const ms = Date.now() - start
     return {
@@ -124,7 +124,7 @@ export async function searchSite(
       siteName: site.name,
       ok: true,
       ms,
-      message: list.length ? `找到 ${list.length} 条` : '没有匹配结果',
+      message: list.length ? `找到 ${list.length} 條` : '沒有匹配結果',
       list
     }
   } catch (err) {
@@ -132,15 +132,15 @@ export async function searchSite(
   }
 }
 
-/** 列出当前可以参与聚合搜索的站点 */
+/** 列出當前可以參與聚合搜尋的站點 */
 export async function searchableSites(): Promise<Site[]> {
   const sites = await getSites()
   return sites.filter((s) => s.enabled && s.searchable && !s.unsupported)
 }
 
 /**
- * 聚合搜索：按并发数把所有启用站点跑一遍。
- * 每完成一个站点就通过 onResult 回报一次，界面可以边搜边出结果。
+ * 聚合搜尋：按並行數把所有啟用站點跑一遍。
+ * 每完成一個站點就透過 onResult 回報一次，介面可以邊搜邊出結果。
  */
 export async function searchAll(
   wd: string,

@@ -1,6 +1,6 @@
-// 探测一批公开采集站接口，看谁现在真的活着。
-// 用法：node scripts/probe-apis.mjs [候选.txt]
-// 不带参数就用内置候选表。
+// 探測一批公開採集站介面，看誰現在真的活著。
+// 用法：node scripts/probe-apis.mjs [候選.txt]
+// 不帶引數就用內建候選表。
 import { readFileSync } from 'node:fs'
 
 const CANDIDATES = [
@@ -75,22 +75,22 @@ async function probe([name, api]) {
         api,
         ok: false,
         ms,
-        why: `list 为空（code=${JSON.stringify(data.code)} msg=${String(data.msg ?? '').slice(0, 40)}）`
+        why: `list 為空（code=${JSON.stringify(data.code)} msg=${String(data.msg ?? '').slice(0, 40)}）`
       }
     }
 
-    // 再试一次真实搜索——列表能通不代表搜索能用（有的站挂了 WAF 只放行列表）
-    const sRes = await fetch(`${api}?ac=detail&wd=${encodeURIComponent('庆余年')}`, {
+    // 再試一次真實搜尋——列表能通不代表搜尋能用（有的站掛了 WAF 只放行列表）
+    const sRes = await fetch(`${api}?ac=detail&wd=${encodeURIComponent('慶餘年')}`, {
       headers: { 'User-Agent': UA, Accept: 'application/json, text/plain, */*' },
       signal: ctrl.signal
     })
     if (!sRes.ok) {
-      return { name, api, ok: false, ms: Date.now() - started, why: `搜索 HTTP ${sRes.status}` }
+      return { name, api, ok: false, ms: Date.now() - started, why: `搜尋 HTTP ${sRes.status}` }
     }
     const sData = JSON.parse((await sRes.text()).replace(/^\uFEFF/, ''))
     const hits = Array.isArray(sData.list) ? sData.list : Array.isArray(sData.data) ? sData.data : []
     if (!hits.length) {
-      return { name, api, ok: false, ms: Date.now() - started, why: '搜索无结果' }
+      return { name, api, ok: false, ms: Date.now() - started, why: '搜尋無結果' }
     }
     return {
       name,
@@ -108,7 +108,7 @@ async function probe([name, api]) {
       api,
       ok: false,
       ms: Date.now() - started,
-      why: err.name === 'AbortError' ? '超时（10s）' : String(err.message ?? err)
+      why: err.name === 'AbortError' ? '超時（10s）' : String(err.message ?? err)
     }
   } finally {
     clearTimeout(timer)
@@ -134,11 +134,11 @@ const results = await pool(list, 8, probe)
 const alive = results.filter((r) => r.ok)
 const dead = results.filter((r) => !r.ok)
 
-console.log(`\n探活结果：${alive.length}/${results.length} 可用（列表 + 搜索都通）\n`)
+console.log(`\n探活結果：${alive.length}/${results.length} 可用（列表 + 搜尋都通）\n`)
 for (const r of alive) {
   console.log(
     `  ✓ ${r.name.padEnd(12)} ${String(r.ms + 'ms').padStart(7)}  ` +
-      `搜索 ${r.hits} 条（${r.hasPlay} 条带剧集）  例：${r.sample}`
+      `搜尋 ${r.hits} 條（${r.hasPlay} 條帶劇集）  例：${r.sample}`
   )
   console.log(`      ${r.api}`)
 }

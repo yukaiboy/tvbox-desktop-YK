@@ -18,10 +18,10 @@ export function Library(): JSX.Element {
   const removeFavorite = useApp((s) => s.removeFavorite)
   const removeHistory = useApp((s) => s.removeHistory)
   const [tab, setTab] = useState<Tab>('favorites')
-  // 同一部剧在多个源上看过时，记住用户在每一组里手动选了哪个源
+  // 同一部劇在多個源上看過時，記住使用者在每一組裡手動選了哪個源
   const [pick, setPick] = useState<Record<string, string>>({})
 
-  /** 这一组当前要展示哪一条：默认是最近看过的那条，用户点过就以点过的为准 */
+  /** 這一組當前要展示哪一條：預設是最近看過的那條，使用者點過就以點過的為準 */
   const shownOf = (group: HistoryGroup): HistoryItem => {
     const want = pick[group.key]
     if (want) {
@@ -35,7 +35,7 @@ export function Library(): JSX.Element {
     void loadLibrary()
   }, [loadLibrary])
 
-  // 没有收藏但有历史时，默认落到历史那一栏，否则用户会看到一个空页面
+  // 沒有收藏但有歷史時，預設落到歷史那一欄，否則使用者會看到一個空頁面
   useEffect(() => {
     if (!favorites.length && history.length) setTab('history')
   }, [favorites.length, history.length])
@@ -46,8 +46,8 @@ export function Library(): JSX.Element {
         return (
           <EmptyState
             icon={<Icon name="star" size={26} />}
-            title="还没有收藏"
-            desc="在详情页点「收藏」，影片就会出现在这里，方便下次直接找到。"
+            title="還沒有收藏"
+            desc="在詳情頁點「收藏」，影片就會出現在這裡，方便下次直接找到。"
           />
         )
       }
@@ -92,8 +92,8 @@ export function Library(): JSX.Element {
       return (
         <EmptyState
           icon={<Icon name="clock" size={26} />}
-          title="还没有观看记录"
-          desc="开始播放之后，这里会记下看到第几集、看到哪儿了，方便接着看。"
+          title="還沒有觀看記錄"
+          desc="開始播放之後，這裡會記下看到第幾集、看到哪兒了，方便接著看。"
         />
       )
     }
@@ -134,7 +134,7 @@ export function Library(): JSX.Element {
                 ) : null}
                 {group.items.length > 1 ? (
                   <div className="history-sources">
-                    <span className="text-3 fs-12">{group.items.length} 个源</span>
+                    <span className="text-3 fs-12">{group.items.length} 個源</span>
                     {group.items.map((alt) => {
                       const key = libraryKey(alt.siteKey, alt.vodId)
                       return (
@@ -155,16 +155,16 @@ export function Library(): JSX.Element {
               <div className="history-actions">
                 <Link className="btn btn-sm btn-primary" to={playTo}>
                   <Icon name="play" size={13} />
-                  继续观看
+                  繼續觀看
                 </Link>
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  title={group.items.length > 1 ? '删除这部片在所有源上的记录' : '从历史里删除'}
+                  title={group.items.length > 1 ? '刪除這部片在所有源上的記錄' : '從歷史裡刪除'}
                   onClick={() => {
                     if (
                       group.items.length > 1 &&
-                      !window.confirm(`删除「${group.name}」在 ${group.items.length} 个源上的观看记录？`)
+                      !window.confirm(`刪除「${group.name}」在 ${group.items.length} 個源上的觀看記錄？`)
                     ) {
                       return
                     }
@@ -185,9 +185,9 @@ export function Library(): JSX.Element {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">收藏与历史</div>
+          <div className="page-title">收藏與歷史</div>
           <div className="page-sub">
-            收藏 {favorites.length} 部 · 观看记录 {history.length} 条
+            收藏 {favorites.length} 部 · 觀看記錄 {history.length} 條
           </div>
         </div>
         <div className="page-actions">
@@ -205,7 +205,7 @@ export function Library(): JSX.Element {
               className={`chip${tab === 'history' ? ' active' : ''}`}
               onClick={() => setTab('history')}
             >
-              观看历史
+              觀看歷史
               <span className="chip-count">{history.length}</span>
             </button>
           </div>
@@ -226,11 +226,11 @@ export function Library(): JSX.Element {
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                if (window.confirm('清空全部观看记录？')) void clearHistory()
+                if (window.confirm('清空全部觀看記錄？')) void clearHistory()
               }}
             >
               <Icon name="trash" size={13} />
-              清空记录
+              清空記錄
             </button>
           ) : null}
         </div>

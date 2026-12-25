@@ -10,8 +10,8 @@ import { getSettings } from './settings'
 import { getSite, resolveHeader } from './sites'
 
 /**
- * 把苹果CMS 的 vod_play_from / vod_play_url 拆成线路与剧集。
- * 约定格式：线路之间用 $$$ 分隔，剧集之间用 # 分隔，剧集名与地址用 $ 分隔。
+ * 把蘋果CMS 的 vod_play_from / vod_play_url 拆成線路與劇集。
+ * 約定格式：線路之間用 $$$ 分隔，劇集之間用 # 分隔，劇集名與地址用 $ 分隔。
  */
 export function parseLines(from: string, url: string, note = ''): Line[] {
   const froms = (from ?? '').split('$$$')
@@ -20,7 +20,7 @@ export function parseLines(from: string, url: string, note = ''): Line[] {
   const lines: Line[] = []
 
   groups.forEach((group, gi) => {
-    const name = (froms[gi] || notes[gi] || `线路${gi + 1}`).trim()
+    const name = (froms[gi] || notes[gi] || `線路${gi + 1}`).trim()
     const episodes: Episode[] = []
     for (const segment of group.split('#')) {
       const seg = segment.trim()
@@ -47,10 +47,10 @@ async function detailCms(site: Site, vodId: string): Promise<VodDetail> {
   const text = await fetchText(url, { header, timeout })
   const payload = parseLooseJson<Record<string, unknown>>(text)
   if (!isCmsOk(payload)) {
-    throw new Error(`接口返回异常：${String(payload?.msg ?? 'code 非成功')}`)
+    throw new Error(`介面返回異常：${String(payload?.msg ?? 'code 非成功')}`)
   }
   const raw = asArray<Record<string, unknown>>(payload.list)[0]
-  if (!raw) throw new Error('接口没有返回该影片的详情')
+  if (!raw) throw new Error('介面沒有返回該影片的詳情')
 
   const base = cmsItemToVod(raw, site)
   const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v))
@@ -63,7 +63,7 @@ async function detailCms(site: Site, vodId: string): Promise<VodDetail> {
 
 async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
   if (!/^https?:\/\//i.test(vodId)) {
-    throw new Error('该网页规则站没有解析出可用的详情页地址')
+    throw new Error('該網頁規則站沒有解析出可用的詳情頁地址')
   }
   const timeout = site.timeout ?? (await getSettings()).timeout
   const header = await resolveHeader(site, vodId)
@@ -102,13 +102,13 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
         const label =
           (node.attr('data-name') ?? '').trim() ||
           node.find('h3,h2,.title,.name').first().text().trim() ||
-          `线路${i + 1}`
+          `線路${i + 1}`
         lines.push({ name: label, episodes })
       }
     })
   }
   if (!lines.length && rules.playItem) {
-    // 没有线路容器时退化成单线路
+    // 沒有線路容器時退化成單線路
     const episodes: Episode[] = []
     selectAll($, scope, rules.playItem).each((_j, a) => {
       const anchor = $(a)
@@ -117,11 +117,11 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
       if (!url) return
       episodes.push({ name: label || `第${episodes.length + 1}集`, url, index: episodes.length })
     })
-    if (episodes.length) lines.push({ name: '默认线路', episodes })
+    if (episodes.length) lines.push({ name: '預設線路', episodes })
   }
 
   if (!name && !lines.length) {
-    throw new Error('详情页没有解析出内容，规则可能已失效')
+    throw new Error('詳情頁沒有解析出內容，規則可能已失效')
   }
 
   const placeholder: Vod = {
@@ -144,11 +144,11 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
 
 export async function getVodDetail(siteKey: string, vodId: string): Promise<VodDetail> {
   const site = await getSite(siteKey)
-  if (!site) throw new Error('站点不存在或已被禁用')
+  if (!site) throw new Error('站點不存在或已被禁用')
   if (site.unsupported) throw new Error(site.unsupported)
   if (!vodId) throw new Error('缺少影片 id')
 
   if (site.type === 3 || site.type === 4) return detailCms(site, vodId)
   if (site.type === 1) return detailHtml(site, vodId)
-  throw new Error(site.unsupported ?? '该类型暂不支持获取详情')
+  throw new Error(site.unsupported ?? '該型別暫不支援獲取詳情')
 }

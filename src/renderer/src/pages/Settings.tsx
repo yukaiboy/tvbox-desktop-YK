@@ -27,7 +27,7 @@ export function Settings(): JSX.Element {
   async function add(): Promise<void> {
     const value = url.trim()
     if (!value) {
-      notify('请先填写订阅地址或选择本地文件', 'warn')
+      notify('請先填寫訂閱地址或選擇本地檔案', 'warn')
       return
     }
     setAdding(true)
@@ -40,7 +40,7 @@ export function Settings(): JSX.Element {
       setName('')
       setUrl('')
       await refreshAll()
-      notify(`已添加「${created.name}」，正在拉取配置…`, 'success')
+      notify(`已新增「${created.name}」，正在拉取配置…`, 'success')
       await syncSource(created.id)
     } catch (err) {
       notify((err as Error).message, 'danger')
@@ -57,10 +57,10 @@ export function Settings(): JSX.Element {
   }
 
   async function remove(source: ConfigSource): Promise<void> {
-    if (!window.confirm(`确定要删除配置源「${source.name}」吗？该操作不影响磁盘上的原始文件。`)) return
+    if (!window.confirm(`確定要刪除配置源「${source.name}」嗎？該操作不影響磁碟上的原始檔案。`)) return
     await window.api.sources.remove(source.id)
     await refreshAll()
-    notify(`已删除「${source.name}」`, 'success')
+    notify(`已刪除「${source.name}」`, 'success')
   }
 
   async function saveEdit(): Promise<void> {
@@ -69,7 +69,7 @@ export function Settings(): JSX.Element {
       await window.api.sources.update(editing.id, { name: editing.name, url: editing.url })
       setEditing(null)
       await refreshAll()
-      notify('已保存修改', 'success')
+      notify('已儲存修改', 'success')
     } catch (err) {
       notify((err as Error).message, 'danger')
     }
@@ -84,8 +84,8 @@ export function Settings(): JSX.Element {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">设置</div>
-          <div className="page-sub">配置源、播放与界面偏好</div>
+          <div className="page-title">設定</div>
+          <div className="page-sub">配置源、播放與介面偏好</div>
         </div>
       </div>
 
@@ -94,23 +94,23 @@ export function Settings(): JSX.Element {
           <div className="section-head">
             <div className="section-title">配置源</div>
             <div className="section-more">
-              支持 TVBox 标准 JSON 与本项目的 tvbox-desktop/1 简洁格式
+              支援 TVBox 標準 JSON 與本專案的 tvbox-desktop/1 簡潔格式
             </div>
           </div>
 
           <div className="panel">
             <div className="form-row">
               <div className="field" style={{ flex: '0 0 180px' }}>
-                <label>名称（可选）</label>
+                <label>名稱（可選）</label>
                 <input
                   className="input"
                   value={name}
-                  placeholder="留空则用配置里的 name"
+                  placeholder="留空則用配置裡的 name"
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
               <div className="field grow">
-                <label>订阅地址 / 本地文件路径</label>
+                <label>訂閱地址 / 本地檔案路徑</label>
                 <input
                   className="input"
                   value={url}
@@ -122,10 +122,10 @@ export function Settings(): JSX.Element {
                 />
               </div>
               <button type="button" className="btn" onClick={() => void pick()}>
-                选择文件…
+                選擇檔案…
               </button>
               <button type="button" className="btn btn-primary" disabled={adding} onClick={() => void add()}>
-                {adding ? <span className="spin" /> : '+'} 添加
+                {adding ? <span className="spin" /> : '+'} 新增
               </button>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function Settings(): JSX.Element {
             <div className="panel" style={{ marginTop: 12 }}>
               <div className="panel-body-pad">
                 <div className="field-hint" style={{ marginBottom: 8 }}>
-                  内置推荐订阅（默认不启用，点「添加」才会写进你的配置源）
+                  內建推薦訂閱（預設不啟用，點「新增」才會寫進你的配置源）
                 </div>
                 {presets.map((preset) => (
                   <div className="preset-row" key={preset.id}>
@@ -143,8 +143,8 @@ export function Settings(): JSX.Element {
                       <div className="list-row-sub">{preset.desc}</div>
                     </div>
                     <span className="tag tag-outline">
-                      {preset.siteCount} 个站点
-                      {preset.liveCount ? ` · ${preset.liveCount} 个直播源` : ''}
+                      {preset.siteCount} 個站點
+                      {preset.liveCount ? ` · ${preset.liveCount} 個直播源` : ''}
                     </span>
                     <button
                       type="button"
@@ -157,7 +157,7 @@ export function Settings(): JSX.Element {
                       }}
                     >
                       {addingPreset === preset.id ? <span className="spin" /> : <Icon name="plus" size={13} />}
-                      添加
+                      新增
                     </button>
                   </div>
                 ))}
@@ -172,7 +172,7 @@ export function Settings(): JSX.Element {
                   <Switch
                     checked={source.enabled}
                     onChange={(v) => void toggle(source, v)}
-                    title="启用 / 停用该配置源"
+                    title="啟用 / 停用該配置源"
                   />
                   {editing?.id === source.id ? (
                     <>
@@ -180,7 +180,7 @@ export function Settings(): JSX.Element {
                         <input
                           className="input"
                           value={editing.name}
-                          placeholder="名称"
+                          placeholder="名稱"
                           onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                         />
                       </div>
@@ -192,7 +192,7 @@ export function Settings(): JSX.Element {
                         />
                       </div>
                       <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveEdit()}>
-                        保存
+                        儲存
                       </button>
                       <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
                         取消
@@ -203,15 +203,15 @@ export function Settings(): JSX.Element {
                       <div className="list-row-main">
                         <div className="list-row-title">
                           <span className="truncate">{source.name}</span>
-                          <span className="tag tag-outline">{source.kind === 'url' ? '订阅' : '本地'}</span>
-                          {source.error ? <span className="tag tag-danger">异常</span> : null}
+                          <span className="tag tag-outline">{source.kind === 'url' ? '訂閱' : '本地'}</span>
+                          {source.error ? <span className="tag tag-danger">異常</span> : null}
                         </div>
                         <div className="list-row-sub truncate" title={source.url}>
                           {source.url}
                         </div>
                       </div>
                       <span className="fs-12 text-3 nowrap">
-                        站点 {source.siteCount} · 直播 {source.liveCount} · 解析 {source.parseCount}
+                        站點 {source.siteCount} · 直播 {source.liveCount} · 解析 {source.parseCount}
                       </span>
                       <span className="fs-12 text-3 nowrap">{relativeTime(source.lastSync)}</span>
                       <div className="list-row-actions">
@@ -228,10 +228,10 @@ export function Settings(): JSX.Element {
                           className="btn btn-sm"
                           onClick={() => setEditing({ id: source.id, name: source.name, url: source.url })}
                         >
-                          编辑
+                          編輯
                         </button>
                         <button type="button" className="btn btn-sm btn-danger" onClick={() => void remove(source)}>
-                          删除
+                          刪除
                         </button>
                       </div>
                     </>
@@ -241,7 +241,7 @@ export function Settings(): JSX.Element {
 
               {!sources.length ? (
                 <div className="empty" style={{ padding: 24 }}>
-                  <div className="empty-desc">还没有配置源，用上面的表单添加一个吧。</div>
+                  <div className="empty-desc">還沒有配置源，用上面的表單新增一個吧。</div>
                 </div>
               ) : null}
             </div>
@@ -249,7 +249,7 @@ export function Settings(): JSX.Element {
 
           {sources.some((s) => s.error) ? (
             <div className="banner banner-warn" style={{ marginTop: 12 }}>
-              <b>同步失败详情：</b>
+              <b>同步失敗詳情：</b>
               {sources
                 .filter((s) => s.error)
                 .map((s) => `${s.name}：${s.error}`)
@@ -265,23 +265,23 @@ export function Settings(): JSX.Element {
         <section className="section">
           <div className="section-head">
             <div className="section-title">配置格式</div>
-            <div className="section-more">完整规范见项目根目录「功能框架.txt」第 5 章</div>
+            <div className="section-more">完整規範見專案根目錄「功能框架.txt」第 5 章</div>
           </div>
           <div className="panel">
             <div className="code-block">{JSON_SAMPLE}</div>
             <div className="fs-12 text-3" style={{ marginTop: 10, lineHeight: 1.8 }}>
               <div>
-                · <b>A 方言</b>：与安卓版 TVBox 相同的 <span className="mono">sites / lives / parses</span> 结构，
-                可直接导入现成订阅。
+                · <b>A 方言</b>：與安卓版 TVBox 相同的 <span className="mono">sites / lives / parses</span> 結構，
+                可直接匯入現成訂閱。
               </div>
               <div>
                 · <b>B 方言</b>：加上 <span className="mono">"format": "tvbox-desktop/1"</span>，
-                站点可以只写 <span className="mono">"type": "cms"</span> 或 <span className="mono">"html"</span>，
-                其余字段自动归一化。
+                站點可以只寫 <span className="mono">"type": "cms"</span> 或 <span className="mono">"html"</span>，
+                其餘欄位自動歸一化。
               </div>
               <div>
-                · 桌面端无法运行 Java jar / dex 形式的 spider，
-                <span className="mono">type=0</span> 的站点会被标记「需 Spider」并跳过。
+                · 桌面端無法執行 Java jar / dex 形式的 spider，
+                <span className="mono">type=0</span> 的站點會被標記「需 Spider」並跳過。
               </div>
             </div>
           </div>
@@ -289,9 +289,9 @@ export function Settings(): JSX.Element {
 
         <section className="section">
           <div className="section-head">
-            <div className="section-title">关于</div>
+            <div className="section-title">關於</div>
             <div className="section-more">
-              <NavLink to="/sites">查看影视源 →</NavLink>
+              <NavLink to="/sites">檢視影視源 →</NavLink>
             </div>
           </div>
           <div className="panel">
@@ -300,26 +300,26 @@ export function Settings(): JSX.Element {
               <div className="kv-value mono">v{info?.version ?? '—'}</div>
             </div>
             <div className="kv">
-              <div className="kv-key">运行环境</div>
+              <div className="kv-key">執行環境</div>
               <div className="kv-value mono">
                 Electron {info?.electron ?? '—'} · Chromium {info?.chrome ?? '—'} · Node {info?.node ?? '—'}
               </div>
             </div>
             <div className="kv">
-              <div className="kv-key">数据目录</div>
+              <div className="kv-key">資料目錄</div>
               <div className="kv-value mono truncate" title={info?.userData}>
                 {info?.userData ?? '—'}
               </div>
             </div>
             <div className="kv">
-              <div className="kv-key">开源组件</div>
+              <div className="kv-key">開源元件</div>
               <div className="kv-value">
                 Electron · React · ArtPlayer · hls.js · cheerio
               </div>
             </div>
           </div>
           <div className="banner banner-info" style={{ marginTop: 12 }}>
-            本软件是纯粹的空壳播放器，不内置、不提供、不分发任何影视内容。请自行添加合法的配置源。
+            本軟體是純粹的空殼播放器，不內建、不提供、不分發任何影視內容。請自行新增合法的配置源。
           </div>
         </section>
       </div>
@@ -331,14 +331,14 @@ const JSON_SAMPLE = `{
   "format": "tvbox-desktop/1",
   "name": "我的配置",
   "sites": [
-    { "key": "demo", "name": "示例站", "type": "cms",
+    { "key": "demo", "name": "範例站", "type": "cms",
       "api": "https://demo.example.com/api.php/provide/vod" },
-    { "key": "html", "name": "网页站", "type": "html",
+    { "key": "html", "name": "網頁站", "type": "html",
       "api": "https://demo.example.com/search?wd={wd}",
       "rules": { "list": ".result li", "name": "a", "link": "a" } }
   ],
-  "lives": [ { "name": "默认直播", "type": 0, "url": "https://example.com/live.txt" } ],
-  "parses": [ { "name": "解析线路", "type": 1, "url": "https://example.com/jx?url=" } ]
+  "lives": [ { "name": "預設直播", "type": 0, "url": "https://example.com/live.txt" } ],
+  "parses": [ { "name": "解析線路", "type": 1, "url": "https://example.com/jx?url=" } ]
 }`
 
 interface GeneralProps {
@@ -346,21 +346,21 @@ interface GeneralProps {
   onPatch: (patch: Partial<AppSettings>) => Promise<void>
 }
 
-/** 一条解析接口的战绩，写成人话 */
+/** 一條解析介面的戰績，寫成人話 */
 function statText(stat: ParseInfo['stat']): string {
   const total = stat.ok + stat.fail
-  if (!total) return '还没测过'
-  const parts = [`成功 ${stat.ok}`, `失败 ${stat.fail}`]
+  if (!total) return '還沒測過'
+  const parts = [`成功 ${stat.ok}`, `失敗 ${stat.fail}`]
   if (stat.lastOk) parts.push(`最近 ${stat.lastMs}ms`)
   return parts.join(' · ')
 }
 
 /**
- * 解析接口管理。
+ * 解析介面管理。
  *
- * 这一块在界面上要讲清楚一件事：**大部分网页地址根本不需要解析接口**。
- * 采集站的分享页十有八九是个 DPlayer 壳，地址明文写在脚本里，应用自己读一遍就有了。
- * 解析接口是「读不出来时」的兜底，所以文案的顺序也是这么写的。
+ * 這一塊在介面上要講清楚一件事：**大部分網頁地址根本不需要解析介面**。
+ * 採集站的分享頁十有八九是個 DPlayer 殼，地址明文寫在腳本裡，應用自己讀一遍就有了。
+ * 解析介面是「讀不出來時」的兜底，所以文案的順序也是這麼寫的。
  */
 function ParseSettingsSection(): JSX.Element {
   const notify = useApp((s) => s.notify)
@@ -377,7 +377,7 @@ function ParseSettingsSection(): JSX.Element {
     setList(await window.api.parse.list())
   }, [])
 
-  // sources 作为依赖：同步完配置源以后，配置里带的解析接口应该立刻出现在这里
+  // sources 作為依賴：同步完配置源以後，配置裡帶的解析介面應該立刻出現在這裡
   useEffect(() => {
     void reload()
   }, [reload, sources])
@@ -397,7 +397,7 @@ function ParseSettingsSection(): JSX.Element {
 
   const testAll = async (): Promise<void> => {
     for (const item of list) await test(item)
-    notify('全部测完了，排行已经按结果更新', 'success')
+    notify('全部測完了，排行已經按結果更新', 'success')
   }
 
   const add = async (): Promise<void> => {
@@ -408,7 +408,7 @@ function ParseSettingsSection(): JSX.Element {
       setName('')
       setUrl('')
       setFlags('')
-      notify('解析接口已添加', 'success')
+      notify('解析介面已新增', 'success')
     } catch (err) {
       notify((err as Error).message, 'danger')
     } finally {
@@ -417,9 +417,9 @@ function ParseSettingsSection(): JSX.Element {
   }
 
   const remove = async (item: ParseInfo): Promise<void> => {
-    if (!window.confirm(`删除解析接口「${item.name}」？`)) return
+    if (!window.confirm(`刪除解析介面「${item.name}」？`)) return
     setList(await window.api.parse.remove(item.url))
-    notify('已删除', 'success')
+    notify('已刪除', 'success')
   }
 
   const custom = list.filter((p) => p.origin === 'custom').length
@@ -427,16 +427,16 @@ function ParseSettingsSection(): JSX.Element {
   return (
     <section className="section">
       <div className="section-head">
-        <div className="section-title">解析接口</div>
+        <div className="section-title">解析介面</div>
         <div className="section-more">
-          {list.length ? `${list.length} 条（配置里 ${list.length - custom} · 手动 ${custom}）` : '一条都没有'}
+          {list.length ? `${list.length} 條（配置裡 ${list.length - custom} · 手動 ${custom}）` : '一條都沒有'}
         </div>
       </div>
       <div className="panel panel-body-pad">
         <div className="fs-12 text-3" style={{ lineHeight: 1.8, marginBottom: 12 }}>
-          有些采集站给的线路不是直链，而是一个分享页地址。播放时应用会
-          <b>先自己去读一遍那个页面</b>（很多分享页就是个播放器壳，地址明文写在里面），
-          读不出来才按下面的排行依次问解析接口。失败的接口会排到后面，越用越准。
+          有些採集站給的線路不是直連網址，而是一個分享頁地址。播放時應用會
+          <b>先自己去讀一遍那個頁面</b>（很多分享頁就是個播放器殼，地址明文寫在裡面），
+          讀不出來才按下面的排行依次問解析介面。失敗的介面會排到後面，越用越準。
         </div>
 
         {list.length ? (
@@ -449,20 +449,20 @@ function ParseSettingsSection(): JSX.Element {
                     <div className="list-row-title">
                       {item.name}
                       <span className={`tag ${item.origin === 'custom' ? 'tag-accent' : 'tag-outline'}`}>
-                        {item.origin === 'custom' ? '手动添加' : '配置里带的'}
+                        {item.origin === 'custom' ? '手動新增' : '配置裡帶的'}
                       </span>
-                      {item.type === 0 ? <span className="tag tag-warn">type=0 需浏览器嗅探</span> : null}
+                      {item.type === 0 ? <span className="tag tag-warn">type=0 需瀏覽器嗅探</span> : null}
                     </div>
                     <div className="list-row-sub mono truncate">{item.url}</div>
                     <div className="list-row-sub">
-                      {item.flags.length ? `只解析 ${item.flags.join(' / ')}` : '通配所有线路'}
+                      {item.flags.length ? `只解析 ${item.flags.join(' / ')}` : '通配所有線路'}
                       {' · '}
                       {statText(item.stat)}
                     </div>
                     {r ? (
                       <div className={`list-row-sub ${r.ok ? '' : 'text-3'}`}>
                         {r.ok ? (
-                          <span className="mono truncate">✓ {r.ms}ms 换到 {r.url}</span>
+                          <span className="mono truncate">✓ {r.ms}ms 換到 {r.url}</span>
                         ) : (
                           <span>✗ {r.error}</span>
                         )}
@@ -477,7 +477,7 @@ function ParseSettingsSection(): JSX.Element {
                       onClick={() => void test(item)}
                     >
                       {busy === item.url ? <span className="spin" /> : <Icon name="check" size={13} />}
-                      测一下
+                      測一下
                     </button>
                     {item.origin === 'custom' ? (
                       <button type="button" className="btn btn-sm btn-danger" onClick={() => void remove(item)}>
@@ -491,8 +491,8 @@ function ParseSettingsSection(): JSX.Element {
           </div>
         ) : (
           <div className="fs-13 text-3">
-            还没解析接口。你的 TVBox 订阅里如果有 <span className="mono">parses</span> 字段，
-            同步后会自动出现在这里；也可以手动加一条。
+            還沒解析介面。你的 TVBox 訂閱裡如果有 <span className="mono">parses</span> 欄位，
+            同步後會自動出現在這裡；也可以手動加一條。
           </div>
         )}
 
@@ -500,7 +500,7 @@ function ParseSettingsSection(): JSX.Element {
 
         <div className="form-row">
           <div className="field" style={{ flex: '0 0 150px' }}>
-            <label>名称</label>
+            <label>名稱</label>
             <input
               className="input"
               placeholder="例如 某解析"
@@ -509,7 +509,7 @@ function ParseSettingsSection(): JSX.Element {
             />
           </div>
           <div className="field" style={{ flex: '1 1 260px' }}>
-            <label>接口地址</label>
+            <label>介面地址</label>
             <input
               className="input mono"
               placeholder="https://…/?url="
@@ -518,7 +518,7 @@ function ParseSettingsSection(): JSX.Element {
             />
           </div>
           <div className="field" style={{ flex: '0 0 150px' }}>
-            <label>只解析哪些线路</label>
+            <label>只解析哪些線路</label>
             <input
               className="input mono"
               placeholder="留空 = 全部"
@@ -528,7 +528,7 @@ function ParseSettingsSection(): JSX.Element {
           </div>
           <button type="button" className="btn btn-primary" disabled={adding || !url.trim()} onClick={() => void add()}>
             <Icon name="plus" size={14} />
-            添加
+            新增
           </button>
         </div>
 
@@ -536,7 +536,7 @@ function ParseSettingsSection(): JSX.Element {
           <div className="hstack" style={{ marginTop: 10 }}>
             <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void testAll()}>
               <Icon name="check" size={13} />
-              逐个测一遍
+              逐個測一遍
             </button>
             <button
               type="button"
@@ -562,7 +562,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(settings)
 
-  // 点「检测本机播放器」之前不主动扫，因为这个动作要摸一遍磁盘上的常见安装路径
+  // 點「檢測本機播放器」之前不主動掃，因為這個動作要摸一遍磁碟上的常見安裝路徑
   const [players, setPlayers] = useState<PlayerInfo[] | null>(null)
   const [detecting, setDetecting] = useState(false)
   const detect = async (): Promise<void> => {
@@ -578,12 +578,12 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
     <section className="section">
       <div className="section-head">
         <div className="section-title">通用</div>
-        <div className="section-more">{dirty ? '有未保存的修改' : '已保存'}</div>
+        <div className="section-more">{dirty ? '有未儲存的修改' : '已儲存'}</div>
       </div>
       <div className="panel">
         <div className="form-row">
           <div className="field">
-            <label>聚合搜索并发数</label>
+            <label>聚合搜尋並行數</label>
             <input
               className="input"
               type="number"
@@ -592,10 +592,10 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
               value={draft.concurrency}
               onChange={(e) => setDraft({ ...draft, concurrency: clampInt(e.target.value, 1, 32, 8) })}
             />
-            <div className="field-hint">同时请求的站点数量，过大可能被部分站点限流（1–32）</div>
+            <div className="field-hint">同時請求的站點數量，過大可能被部分站點限流（1–32）</div>
           </div>
           <div className="field">
-            <label>请求超时（秒）</label>
+            <label>請求超時（秒）</label>
             <input
               className="input"
               type="number"
@@ -604,21 +604,21 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
               value={draft.timeout}
               onChange={(e) => setDraft({ ...draft, timeout: clampInt(e.target.value, 3, 120, 20) })}
             />
-            <div className="field-hint">单个站点搜索与详情请求的最长等待时间</div>
+            <div className="field-hint">單個站點搜尋與詳情請求的最長等待時間</div>
           </div>
           <div className="field">
-            <label>界面密度</label>
+            <label>介面密度</label>
             <select
               className="input"
               value={draft.density}
               onChange={(e) => setDraft({ ...draft, density: e.target.value as AppSettings['density'] })}
             >
-              <option value="compact">紧凑（推荐，信息更多）</option>
-              <option value="comfortable">宽松</option>
+              <option value="compact">緊湊（推薦，資訊更多）</option>
+              <option value="comfortable">寬鬆</option>
             </select>
           </div>
           <div className="field" style={{ flex: '0 0 140px' }}>
-            <label>强调色</label>
+            <label>強調色</label>
             <div className="hstack">
               <input
                 className="input"
@@ -631,17 +631,17 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             </div>
           </div>
           <div className="field" style={{ flex: '1 1 260px' }}>
-            <label>搜索结果过滤解说</label>
+            <label>搜尋結果過濾解說</label>
             <div className="hstack" style={{ paddingTop: 6, gap: 10 }}>
               <Switch
                 checked={draft.filterCommentary}
                 onChange={(next) => setDraft({ ...draft, filterCommentary: next })}
               />
               <span className="fs-13 text-2">
-                {draft.filterCommentary ? '隐藏解说 / 速看 / 混剪' : '全部显示'}
+                {draft.filterCommentary ? '隱藏解說 / 速看 / 混剪' : '全部顯示'}
               </span>
             </div>
-            <div className="field-hint">采集站常把「XX解说」「一口气看完」和正片放一起，默认挡掉</div>
+            <div className="field-hint">採集站常把「XX解說」「一口氣看完」和正片放一起，預設擋掉</div>
           </div>
         </div>
 
@@ -652,7 +652,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             value={draft.userAgent}
             onChange={(e) => setDraft({ ...draft, userAgent: e.target.value })}
           />
-          <div className="field-hint">部分站点会校验 UA，异常时可以先恢复默认</div>
+          <div className="field-hint">部分站點會校驗 UA，異常時可以先恢復預設</div>
         </div>
 
         <div className="divider" />
@@ -661,35 +661,35 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
           <label>外部播放器命令</label>
           <input
             className="input"
-            placeholder="留空则自动探测 PotPlayer / mpv / VLC"
+            placeholder="留空則自動探測 PotPlayer / mpv / VLC"
             value={draft.externalPlayer.command}
             onChange={(e) =>
               setDraft({ ...draft, externalPlayer: { ...draft.externalPlayer, command: e.target.value } })
             }
           />
           <div className="field-hint">
-            参数模板用 <span className="mono">{'{url}'}</span> 代表播放地址，多个参数用空格分隔，例如{' '}
+            引數模板用 <span className="mono">{'{url}'}</span> 代表播放地址，多個引數用空格分隔，例如{' '}
             <span className="mono">--fullscreen {'{url}'}</span>
           </div>
         </div>
 
         <div className="field">
-          <label>本机播放器</label>
+          <label>本機播放器</label>
           <div className="hstack">
             <button type="button" className="btn btn-sm" disabled={detecting} onClick={() => void detect()}>
-              {detecting ? <span className="spin" /> : <Icon name="search" size={14} />} 检测本机播放器
+              {detecting ? <span className="spin" /> : <Icon name="search" size={14} />} 檢測本機播放器
             </button>
             {players ? (
               players.length ? (
-                <span className="fs-12 text-3">找到 {players.length} 个</span>
+                <span className="fs-12 text-3">找到 {players.length} 個</span>
               ) : (
                 <span className="fs-12 text-3">
-                  一个都没找到（扫过 PotPlayer / mpv / VLC / MPC-HC / MPC-BE / KMPlayer / SMPlayer
-                  的常见安装路径，也问过 .mkv / .mp4 的默认打开方式），装在别处的话请直接填上面的路径
+                  一個都沒找到（掃過 PotPlayer / mpv / VLC / MPC-HC / MPC-BE / KMPlayer / SMPlayer
+                  的常見安裝路徑，也問過 .mkv / .mp4 的預設開啟方式），裝在別處的話請直接填上面的路徑
                 </span>
               )
             ) : (
-              <span className="fs-12 text-3">留空时按 PotPlayer → mpv → VLC 的顺序自动找</span>
+              <span className="fs-12 text-3">留空時按 PotPlayer → mpv → VLC 的順序自動找</span>
             )}
           </div>
         </div>
@@ -701,7 +701,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
                   <div className="list-row-title">
                     {p.name}
                     {p.source === 'registry' ? (
-                      <span className="tag tag-outline">系统默认打开方式</span>
+                      <span className="tag tag-outline">系統預設開啟方式</span>
                     ) : null}
                   </div>
                   <div className="list-row-sub mono truncate" title={p.path}>
@@ -709,7 +709,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
                   </div>
                 </div>
                 {draft.externalPlayer.command === p.path ? (
-                  <span className="tag tag-success">已选</span>
+                  <span className="tag tag-success">已選</span>
                 ) : (
                   <button
                     type="button"
@@ -721,7 +721,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
                       })
                     }
                   >
-                    用这个
+                    用這個
                   </button>
                 )}
               </div>
@@ -730,7 +730,7 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
         ) : null}
 
         <div className="field" style={{ maxWidth: 420 }}>
-          <label>参数模板</label>
+          <label>引數模板</label>
           <input
             className="input mono"
             value={(draft.externalPlayer.args ?? []).join(' ')}
@@ -750,10 +750,10 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             disabled={!dirty}
             onClick={() => void onPatch(draft)}
           >
-            保存设置
+            儲存設定
           </button>
           <button type="button" className="btn" disabled={!dirty} onClick={() => setDraft(settings)}>
-            放弃修改
+            放棄修改
           </button>
         </div>
       </div>
@@ -776,9 +776,9 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
   return (
     <section className="section">
       <div className="section-head">
-        <div className="section-title">AI 总结</div>
+        <div className="section-title">AI 總結</div>
         <div className="section-more">
-          {dirty ? '有未保存的修改' : hasKey ? '已配置' : '还没配置 API Key'}
+          {dirty ? '有未儲存的修改' : hasKey ? '已配置' : '還沒配置 API Key'}
         </div>
       </div>
       <div className="panel panel-body-pad">
@@ -795,12 +795,12 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
               onChange={(e) => patchAi({ apiKey: e.target.value })}
             />
             <button type="button" className="btn btn-sm" onClick={() => setShowKey((v) => !v)}>
-              {showKey ? '隐藏' : '显示'}
+              {showKey ? '隱藏' : '顯示'}
             </button>
           </div>
           <div className="field-hint">
-            在 <span className="mono">platform.deepseek.com</span> 的「API keys」里创建。只保存在本机{' '}
-            <span className="mono">data/settings.json</span>，不会上传到任何地方。
+            在 <span className="mono">platform.deepseek.com</span> 的「API keys」裡建立。只儲存在本機{' '}
+            <span className="mono">data/settings.json</span>，不會上傳到任何地方。
           </div>
         </div>
 
@@ -816,23 +816,23 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
             <option value="deepseek-flash" />
             <option value="deepseek-v4-pro" />
           </datalist>
-          <div className="field-hint">deepseek-flash 最便宜也够用；deepseek-v4-pro 更准但贵几倍</div>
+          <div className="field-hint">deepseek-flash 最便宜也夠用；deepseek-v4-pro 更準但貴幾倍</div>
         </div>
 
         <div className="field">
-          <label>接口地址</label>
+          <label>介面地址</label>
           <input
             className="input mono"
             placeholder="留空 = https://api.deepseek.com"
             value={draft.ai.baseUrl}
             onChange={(e) => patchAi({ baseUrl: e.target.value })}
           />
-          <div className="field-hint">换成任何 OpenAI 兼容的服务都可以，会自动拼 /chat/completions</div>
+          <div className="field-hint">換成任何 OpenAI 相容的服務都可以，會自動拼 /chat/completions</div>
         </div>
 
         <div className="banner banner-info">
-          点播放页的「AI 总结本集」时，会把片名、集名、类型、年份、演员和站点简介发给 DeepSeek，
-          用来生成这一集的剧情。不会发送播放地址，也不会在后台自动调用。
+          點播放頁的「AI 總結本集」時，會把片名、集名、型別、年份、演員和站點簡介發給 DeepSeek，
+          用來生成這一集的劇情。不會傳送播放地址，也不會在後臺自動呼叫。
         </div>
 
         <div className="hstack" style={{ marginTop: 14 }}>
@@ -842,10 +842,10 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
             disabled={!dirty}
             onClick={() => void onPatch({ ai: draft.ai })}
           >
-            保存设置
+            儲存設定
           </button>
           <button type="button" className="btn" disabled={!dirty} onClick={() => setDraft(settings)}>
-            放弃修改
+            放棄修改
           </button>
         </div>
       </div>
@@ -859,7 +859,7 @@ function clampInt(value: string, min: number, max: number, fallback: number): nu
   return Math.max(min, Math.min(max, n))
 }
 
-/** 从文件路径猜一个名字，省得用户手打 */
+/** 從檔案路徑猜一個名字，省得使用者手打 */
 function guessName(filePath: string): string {
   const base = filePath.split(/[\\/]/).pop() ?? '配置'
   return base.replace(/\.(json|txt)$/i, '')

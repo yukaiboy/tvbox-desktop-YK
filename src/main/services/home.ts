@@ -6,15 +6,15 @@ import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
 import { getParsed, listSources } from './sources'
 
-/** 每个内容位最多放多少条。首页是横向滑动的，太多没必要，也省流量 */
+/** 每個內容位最多放多少條。首頁是橫向滑動的，太多沒必要，也省流量 */
 const LIMIT = 24
-/** 首页内容位缓存多久。首页是每次启动都看的第一个页面，不缓存等于每次启动都打一遍所有源 */
+/** 首頁內容位快取多久。首頁是每次啟動都看的第一個頁面，不快取等於每次啟動都打一遍所有源 */
 const TTL = 10 * 60 * 1000
 /**
- * 失败的那几条只缓存 1 分钟。
+ * 失敗的那幾條只快取 1 分鐘。
  *
- * 「fetch failed」很多时候是一次网络的抖动（实测素博第一次拉就失败、紧接着重试就好了），
- * 按 10 分钟缓存下来会让用户盯着一条错误的横条看很久。
+ * 「fetch failed」很多時候是一次網路的抖動（實測素博第一次拉就失敗、緊接著重試就好了），
+ * 按 10 分鐘快取下來會讓使用者盯著一條錯誤的橫條看很久。
  */
 const ERROR_TTL = 60 * 1000
 
@@ -27,10 +27,10 @@ interface Plan {
 }
 
 /**
- * 从配置源的 `home.sections` 里读内容位。
+ * 從配置源的 `home.sections` 裡讀內容位。
  *
- * `site` 这一项各家配置写得不一样：有的写站点 key，有的写中文名。
- * 所以按「key 精确 → 名字精确 → 名字互相包含」三级去找，都找不到就跳过。
+ * `site` 這一項各家配置寫得不一樣：有的寫站點 key，有的寫中文名。
+ * 所以按「key 精確 → 名字精確 → 名字互相包含」三級去找，都找不到就跳過。
  */
 function matchSite(sites: Site[], ref: string): Site | undefined {
   const want = ref.trim()
@@ -44,7 +44,7 @@ function matchSite(sites: Site[], ref: string): Site | undefined {
   )
 }
 
-/** 只对苹果CMS 类型的站点拉内容：网页规则站的「最近更新」得靠 HTML 规则，暂时不做 */
+/** 只對蘋果CMS 型別的站點拉內容：網頁規則站的「最近更新」得靠 HTML 規則，暫時不做 */
 function isCms(site: Site): boolean {
   return (site.type === 3 || site.type === 4) && site.enabled && !site.unsupported && !!site.api
 }
@@ -70,7 +70,7 @@ async function buildPlan(): Promise<{ plans: Plan[]; missing: HomeSection[] }> {
           title: title || ref,
           origin: 'config',
           items: [],
-          error: `配置里写的影视源「${ref}」不在当前已启用的源里`
+          error: `配置裡寫的影視源「${ref}」不在當前已啟用的源裡`
         })
         continue
       }
@@ -82,7 +82,7 @@ async function buildPlan(): Promise<{ plans: Plan[]; missing: HomeSection[] }> {
           siteKey: site.key,
           siteName: site.name,
           items: [],
-          error: `${site.name} 不是苹果CMS 类型，首页内容位暂时只支持这类源`
+          error: `${site.name} 不是蘋果CMS 型別，首頁內容位暫時只支援這類源`
         })
         continue
       }
@@ -100,8 +100,8 @@ async function buildPlan(): Promise<{ plans: Plan[]; missing: HomeSection[] }> {
     }
   }
 
-  // 一条内容位都没配时给默认值：每个可用源一条「最近更新」。
-  // 这样第一次用的用户打开首页就有东西看，而不是一片空白。
+  // 一條內容位都沒配時給預設值：每個可用源一條「最近更新」。
+  // 這樣第一次用的使用者開啟首頁就有東西看，而不是一片空白。
   if (!plans.length) {
     for (const site of sites) {
       if (!isCms(site)) continue
@@ -126,7 +126,7 @@ async function loadSection(plan: Plan): Promise<HomeSection> {
     siteName: plan.site.name
   }
   try {
-    // ac=detail 会连 vod_play_url 一起带回来，点进详情就不用再请求一次
+    // ac=detail 會連 vod_play_url 一起帶回來，點進詳情就不用再請求一次
     const url = plan.typeId
       ? buildCmsBrowseUrl(plan.site, 'detail', [plan.typeId], 1)
       : buildCmsUrl(plan.site, { ac: 'detail', pg: 1 })
@@ -134,12 +134,12 @@ async function loadSection(plan: Plan): Promise<HomeSection> {
     const payload = parseLooseJson(text)
     if (!isCmsOk(payload)) {
       const msg = String((payload as Record<string, unknown>)?.msg ?? '') || 'code 非成功'
-      return { ...base, items: [], error: `接口返回异常：${msg}` }
+      return { ...base, items: [], error: `介面返回異常：${msg}` }
     }
     const items = asArray<Record<string, unknown>>((payload as Record<string, unknown>)?.list)
       .slice(0, LIMIT)
       .map((item) => cmsItemToVod(item, plan.site))
-    if (!items.length) return { ...base, items: [], error: '这一个内容位没有返回数据' }
+    if (!items.length) return { ...base, items: [], error: '這一個內容位沒有返回資料' }
     return { ...base, items }
   } catch (err) {
     return { ...base, items: [], error: (err as Error).message }
@@ -149,10 +149,10 @@ async function loadSection(plan: Plan): Promise<HomeSection> {
 let cache: { sig: string; at: number; sections: HomeSection[] } | null = null
 
 /**
- * 首页内容位。配置里有 `home.sections` 就按配置来，没有就每个可用源给一条「最近更新」。
+ * 首頁內容位。配置裡有 `home.sections` 就按配置來，沒有就每個可用源給一條「最近更新」。
  *
- * 拉取是**失败不抛**的：某个源挂了只让那一条内容位自己显示错误，
- * 不能让整个首页白屏。
+ * 拉取是**失敗不拋**的：某個源掛了只讓那一條內容位自己顯示錯誤，
+ * 不能讓整個首頁白屏。
  */
 export async function listHomeSections(force = false): Promise<HomeSection[]> {
   const { plans, missing } = await buildPlan()
@@ -160,7 +160,7 @@ export async function listHomeSections(force = false): Promise<HomeSection[]> {
 
   if (!force && cache && cache.sig === sig) {
     const age = Date.now() - cache.at
-    // 上一次有拉失败的内容位时只用短 TTL，让抖动过的源很快有机会翻身
+    // 上一次有拉失敗的內容位時只用短 TTL，讓抖動過的源很快有機會翻身
     const limit = cache.sections.some((s) => s.error) ? ERROR_TTL : TTL
     if (age < limit) return [...cache.sections, ...missing]
   }
@@ -183,7 +183,7 @@ export async function listHomeSections(force = false): Promise<HomeSection[]> {
   return [...filled, ...missing]
 }
 
-/** 站点列表变了（换源、启用开关）就得让缓存失效 */
+/** 站點列表變了（換源、啟用開關）就得讓快取失效 */
 export function clearHomeCache(): void {
   cache = null
 }

@@ -1,7 +1,7 @@
 /**
- * React 19 的 @types/react 不再向全局注入 JSX 命名空间，
- * 而本项目的组件沿用了 `JSX.Element` 这种写法，这里把它补回来，
- * 避免每个文件都要 import type { JSX } from 'react'。
+ * React 19 的 @types/react 不再向全域性注入 JSX 名稱空間，
+ * 而本專案的元件沿用了 `JSX.Element` 這種寫法，這裡把它補回來，
+ * 避免每個檔案都要 import type { JSX } from 'react'。
  */
 import type { JSX as ReactJSX } from 'react'
 

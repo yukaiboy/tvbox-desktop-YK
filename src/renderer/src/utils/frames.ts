@@ -1,44 +1,44 @@
 import type { AiFrame } from '@shared/types'
 
 /**
- * 从一个正在播的 <video> 上按时间点抽帧，交给 deepseek-flash「看一遍」。
+ * 從一個正在播的 <video> 上按時間點抽幀，交給 deepseek-flash「看一遍」。
  *
- * 为什么能这么干：ArtPlayer 用 hls.js 播 m3u8，<video>.src 是 MSE 喂的 blob:，
- * 属于同源，所以 drawImage 到 canvas 之后 toDataURL() 不会抛跨域异常。
- * （普通 <video src="http://别的域/x.m3u8"> 直接播会污染 canvas，这里不会。）
+ * 為什麼能這麼幹：ArtPlayer 用 hls.js 播 m3u8，<video>.src 是 MSE 喂的 blob:，
+ * 屬於同源，所以 drawImage 到 canvas 之後 toDataURL() 不會拋跨域異常。
+ * （普通 <video src="http://別的域/x.m3u8"> 直接播會汙染 canvas，這裡不會。）
  *
- * 代价：为了跳到每个时间点，整个视频会被下载一遍，所以要给用户看进度。
+ * 代價：為了跳到每個時間點，整個影片會被下載一遍，所以要給使用者看進度。
  */
 
 export interface FrameProgress {
   done: number
   total: number
-  /** 当前正在抽的时间点（秒） */
+  /** 當前正在抽的時間點（秒） */
   at: number
 }
 
 export interface CaptureOptions {
-  /** 隔多少秒抽一帧，默认 20 */
+  /** 隔多少秒抽一幀，預設 20 */
   interval?: number
-  /** 最多抽多少帧，默认 120 */
+  /** 最多抽多少幀，預設 120 */
   maxFrames?: number
-  /** 缩到多宽，默认 512（deepseek 的 detail:'low' 本来也会缩到 512） */
+  /** 縮到多寬，預設 512（deepseek 的 detail:'low' 本來也會縮到 512） */
   width?: number
-  /** jpeg 质量，默认 0.7 */
+  /** jpeg 品質，預設 0.7 */
   quality?: number
-  /** 单次 seek 的超时，默认 15 秒 */
+  /** 單次 seek 的超時，預設 15 秒 */
   seekTimeout?: number
   onProgress?: (p: FrameProgress) => void
-  /** 传一个对象进来，cancel.current = true 就能中断 */
+  /** 傳一個物件進來，cancel.current = true 就能中斷 */
   cancel?: { current: boolean }
 }
 
-/** 估算会抽多少帧，用来在开始前告诉用户「大概要抽 N 帧」 */
+/** 估算會抽多少幀，用來在開始前告訴使用者「大概要抽 N 幀」 */
 export function planFrames(duration: number, opts: Pick<CaptureOptions, 'interval' | 'maxFrames'> = {}): number[] {
   const interval = opts.interval ?? 20
   const maxFrames = opts.maxFrames ?? 120
   if (!Number.isFinite(duration) || duration <= 1) return []
-  // 从 2 秒开始，末尾留 1 秒，避开纯黑的开头与结尾
+  // 從 2 秒開始，末尾留 1 秒，避開純黑的開頭與結尾
   const span = duration - 3
   if (span <= 0) return [Math.min(2, duration)]
   let step = interval
@@ -50,14 +50,14 @@ export function planFrames(duration: number, opts: Pick<CaptureOptions, 'interva
 
 function seekTo(video: HTMLVideoElement, t: number, timeout: number): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    // 已经停在这里了，seeked 永远不会再触发，直接放行
+    // 已經停在這裡了，seeked 永遠不會再觸發，直接放行
     if (Math.abs(video.currentTime - t) < 0.06 && video.readyState >= 2) {
       resolve()
       return
     }
     const timer = window.setTimeout(() => {
       cleanup()
-      reject(new Error(`跳到 ${Math.round(t)} 秒超时`))
+      reject(new Error(`跳到 ${Math.round(t)} 秒超時`))
     }, timeout)
     const onSeeked = (): void => {
       cleanup()
@@ -77,7 +77,7 @@ function seekTo(video: HTMLVideoElement, t: number, timeout: number): Promise<vo
   })
 }
 
-/** 等这一帧真的画出来再抓，否则 canvas 上还是上一帧 */
+/** 等這一幀真的畫出來再抓，否則 canvas 上還是上一幀 */
 function waitFrame(video: HTMLVideoElement): Promise<void> {
   return new Promise<void>((resolve) => {
     const rvfc = (
@@ -100,7 +100,7 @@ function waitFrame(video: HTMLVideoElement): Promise<void> {
 let sharedCanvas: HTMLCanvasElement | null = null
 
 function grabFrame(video: HTMLVideoElement, width: number, quality: number): string {
-  if (!video.videoWidth || !video.videoHeight) throw new Error('还没拿到画面尺寸')
+  if (!video.videoWidth || !video.videoHeight) throw new Error('還沒拿到畫面尺寸')
   if (!sharedCanvas) sharedCanvas = document.createElement('canvas')
   const canvas = sharedCanvas
   const outW = Math.max(64, Math.min(width, video.videoWidth))
@@ -115,8 +115,8 @@ function grabFrame(video: HTMLVideoElement, width: number, quality: number): str
 }
 
 /**
- * 抽帧。抽完会把播放位置和播放/暂停状态还原。
- * 单个时间点失败就跳过它，不要因为一帧毁掉整次扫描。
+ * 抽幀。抽完會把播放位置和播放/暫停狀態還原。
+ * 單個時間點失敗就跳過它，不要因為一幀毀掉整次掃描。
  */
 export async function captureFrames(
   video: HTMLVideoElement,
@@ -126,7 +126,7 @@ export async function captureFrames(
   const quality = opts.quality ?? 0.7
   const seekTimeout = opts.seekTimeout ?? 15_000
   const targets = planFrames(video.duration, opts)
-  if (!targets.length) throw new Error('这个视频拿不到时长，没法扫。等它加载出来再试。')
+  if (!targets.length) throw new Error('這個影片拿不到時長，沒法掃。等它載入出來再試。')
 
   const wasTime = video.currentTime
   const wasPaused = video.paused
@@ -151,14 +151,14 @@ export async function captureFrames(
     try {
       video.currentTime = wasTime
     } catch {
-      // 还原失败无所谓
+      // 還原失敗無所謂
     }
     if (!wasPaused) void video.play().catch(() => undefined)
   }
 
   opts.onProgress?.({ done: targets.length, total: targets.length, at: wasTime })
   if (!frames.length) {
-    throw new Error(`一个画面都没抓到${skipped ? `（${skipped} 个时间点都失败了）` : ''}，可能这个源不让跳转。`)
+    throw new Error(`一個畫面都沒抓到${skipped ? `（${skipped} 個時間點都失敗了）` : ''}，可能這個源不讓跳轉。`)
   }
   return frames
 }

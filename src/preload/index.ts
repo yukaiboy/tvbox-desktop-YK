@@ -68,7 +68,7 @@ const api = {
     run: (wd: string, options?: SearchOptions): Promise<SearchResponse> =>
       ipcRenderer.invoke(IPC.searchRun, wd, options),
     cancel: (): Promise<void> => ipcRenderer.invoke(IPC.searchCancel),
-    /** 订阅进度事件，返回取消订阅的函数 */
+    /** 訂閱進度事件，返回取消訂閱的函式 */
     onProgress: (cb: (progress: SearchProgress) => void): (() => void) => {
       const listener = (_e: unknown, progress: SearchProgress): void => cb(progress)
       ipcRenderer.on(IPC.searchProgress, listener)
@@ -90,7 +90,7 @@ const api = {
   },
 
   home: {
-    /** 首页内容位。force=true 时忽略 10 分钟缓存重新拉 */
+    /** 首頁內容位。force=true 時忽略 10 分鐘快取重新拉 */
     sections: (force = false): Promise<HomeSection[]> =>
       ipcRenderer.invoke(IPC.homeSections, force)
   },
@@ -115,7 +115,7 @@ const api = {
     clearFavorites: (): Promise<void> => ipcRenderer.invoke(IPC.libraryClearFavorites),
     record: (input: Omit<HistoryItem, 'updatedAt'>): Promise<void> =>
       ipcRenderer.invoke(IPC.libraryRecord, input),
-    /** key 是归一化片名（HistoryGroup.key），会删掉这部片在所有源上的记录 */
+    /** key 是歸一化片名（HistoryGroup.key），會刪掉這部片在所有源上的記錄 */
     removeHistory: (key: string): Promise<void> => ipcRenderer.invoke(IPC.libraryRemoveHistory, key),
     clearHistory: (): Promise<void> => ipcRenderer.invoke(IPC.libraryClearHistory)
   },
@@ -128,7 +128,7 @@ const api = {
 
   parse: {
     list: (): Promise<ParseInfo[]> => ipcRenderer.invoke(IPC.parseList),
-    /** 网页型地址走解析换直链；直链会原样返回（direct=true） */
+    /** 網頁型地址走解析換直連網址；直連網址會原樣返回（direct=true） */
     resolve: (url: string, options?: { flag?: string; prefer?: string }): Promise<ParseResult> =>
       ipcRenderer.invoke(IPC.parseResolve, url, options ?? {}),
     test: (url: string, target?: string): Promise<ParseTestResult> =>
@@ -146,7 +146,7 @@ const api = {
   ai: {
     summarize: (input: AiSummaryInput): Promise<AiSummaryResult> =>
       ipcRenderer.invoke(IPC.aiSummary, input),
-    /** frames 是渲染进程从 <video> 抽的帧，走 IPC 传给主进程拼成多模态请求 */
+    /** frames 是渲染程序從 <video> 抽的幀，走 IPC 傳給主程序拼成多模態請求 */
     summarizeVisual: (input: AiSummaryInput, frames: AiFrame[]): Promise<AiSummaryResult> =>
       ipcRenderer.invoke(IPC.aiSummaryVisual, input, frames)
   }

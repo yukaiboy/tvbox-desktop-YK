@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react'
 
 interface RoadmapProps {
-  /** 里程碑编号，例如 M2 */
+  /** 里程碑編號，例如 M2 */
   milestone: string
   title: string
   desc: string
-  /** 这个页面最终会有的能力 */
+  /** 這個頁面最終會有的能力 */
   points: { title: string; desc: string }[]
-  /** 依赖的前置能力，用于解释为什么现在还不能用 */
+  /** 依賴的前置能力，用於解釋為什麼現在還不能用 */
   depends?: string[]
   extra?: ReactNode
 }
 
-/** 尚未开发的页面的统一占位：说清楚「现在是什么、以后是什么、为什么现在不能用」 */
+/** 尚未開發的頁面的統一佔位：說清楚「現在是什麼、以後是什麼、為什麼現在不能用」 */
 export function Roadmap({ milestone, title, desc, points, depends, extra }: RoadmapProps): JSX.Element {
   return (
     <div className="plan-card">
@@ -38,7 +38,7 @@ export function Roadmap({ milestone, title, desc, points, depends, extra }: Road
 
       {depends?.length ? (
         <div className="banner banner-info" style={{ marginTop: 14 }}>
-          <b>前置条件：</b>
+          <b>前置條件：</b>
           {depends.join('；')}
         </div>
       ) : null}

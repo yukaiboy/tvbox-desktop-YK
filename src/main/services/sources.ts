@@ -6,7 +6,7 @@ import { readStore, writeStore } from './store'
 
 const NAME = 'sources'
 
-/** 已解析配置的内存缓存：sourceId -> ParsedConfig */
+/** 已解析配置的記憶體快取：sourceId -> ParsedConfig */
 const parsedCache = new Map<string, ParsedConfig>()
 let hydrated = false
 
@@ -19,7 +19,7 @@ async function saveSources(list: ConfigSource[]): Promise<void> {
   writeStore(NAME, list)
 }
 
-/** 启动时用上次成功的原始配置回填缓存，做到「首屏不等网络」 */
+/** 啟動時用上次成功的原始配置回填快取，做到「首屏不等網路」 */
 export async function hydrate(): Promise<void> {
   if (hydrated) return
   hydrated = true
@@ -32,7 +32,7 @@ export async function hydrate(): Promise<void> {
         parseConfig(source.raw, { sourceId: source.id, sourceName: source.name })
       )
     } catch (err) {
-      console.warn(`[sources] 回填 ${source.name} 失败`, err)
+      console.warn(`[sources] 回填 ${source.name} 失敗`, err)
     }
   }
 }
@@ -47,10 +47,10 @@ export async function addSource(input: {
   kind?: 'url' | 'file'
 }): Promise<ConfigSource> {
   const url = input.url.trim()
-  if (!url) throw new Error('地址不能为空')
+  if (!url) throw new Error('地址不能為空')
   const kind = input.kind ?? (/^https?:\/\//i.test(url) ? 'url' : 'file')
   const list = await listSources()
-  if (list.some((s) => s.url === url)) throw new Error('该配置源已存在')
+  if (list.some((s) => s.url === url)) throw new Error('該配置源已存在')
 
   const source: ConfigSource = {
     id: randomUUID(),
@@ -76,7 +76,7 @@ function guessName(url: string, kind: 'url' | 'file'): string {
   try {
     return new URL(url).hostname
   } catch {
-    return '远程配置'
+    return '遠端配置'
   }
 }
 
@@ -122,7 +122,7 @@ export async function syncSource(id: string): Promise<ConfigSource> {
     next.parseCount = parsed.parses.length
   } catch (err) {
     next.error = (err as Error).message
-    // 同步失败但本地有缓存时保留可用数据，界面只提示不中断
+    // 同步失敗但本地有快取時保留可用資料，介面只提示不中斷
   }
   list[idx] = next
   await saveSources(list)
@@ -133,7 +133,7 @@ export async function syncAll(onlyEnabled = true): Promise<ConfigSource[]> {
   const list = await listSources()
   const targets = list.filter((s) => (onlyEnabled ? s.enabled : true))
   const results: ConfigSource[] = []
-  // 顺序同步即可：站点数量有限，避免同时打太多源触发风控
+  // 順序同步即可：站點數量有限，避免同時打太多源觸發風控
   for (const source of targets) {
     results.push(await syncSource(source.id))
   }

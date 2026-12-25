@@ -18,12 +18,12 @@ export function Sidebar(): JSX.Element {
   const enabledSites = sites.filter((s) => s.enabled && !s.unsupported).length
 
   const nav: NavDef[] = [
-    { to: '/', label: '首页', icon: 'home' },
-    { to: '/search', label: '分类浏览', icon: 'grid' },
-    { to: '/live', label: '电视直播', icon: 'live' },
-    { to: '/library', label: '收藏与历史', icon: 'star' },
-    { to: '/sites', label: '影视源', icon: 'layers', count: enabledSites },
-    { to: '/settings', label: '设置', icon: 'settings', count: sources.length || undefined }
+    { to: '/', label: '首頁', icon: 'home' },
+    { to: '/search', label: '分類瀏覽', icon: 'grid' },
+    { to: '/live', label: '電視直播', icon: 'live' },
+    { to: '/library', label: '收藏與歷史', icon: 'star' },
+    { to: '/sites', label: '影視源', icon: 'layers', count: enabledSites },
+    { to: '/settings', label: '設定', icon: 'settings', count: sources.length || undefined }
   ]
 
   return (
@@ -55,13 +55,13 @@ export function Sidebar(): JSX.Element {
         <button
           type="button"
           className="nav-item"
-          title={collapsed ? '展开侧栏' : '收起侧栏'}
+          title={collapsed ? '展開側欄' : '收起側欄'}
           onClick={() => void updateSettings({ sidebarCollapsed: !collapsed })}
         >
           <span className="nav-icon">
             <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} />
           </span>
-          <span className="nav-label">收起侧栏</span>
+          <span className="nav-label">收起側欄</span>
         </button>
       </div>
     </aside>

@@ -69,7 +69,7 @@ export function Sites(): JSX.Element {
   async function testAllVisible(): Promise<void> {
     const targets = filtered.filter((s) => !s.unsupported && s.enabled)
     for (const site of targets) await test(site)
-    notify(`已测试 ${targets.length} 个站点`, 'success')
+    notify(`已測試 ${targets.length} 個站點`, 'success')
   }
 
   const enabledKeys = filtered.filter((s) => s.enabled).map((s) => s.key)
@@ -79,14 +79,14 @@ export function Sites(): JSX.Element {
       <div className="page">
         <div className="page-head">
           <div>
-            <div className="page-title">影视源</div>
-            <div className="page-sub">配置源中解析出的全部站点</div>
+            <div className="page-title">影視源</div>
+            <div className="page-sub">配置源中解析出的全部站點</div>
           </div>
         </div>
         <EmptyState
           icon={<Icon name="layers" size={26} />}
-          title="还没有任何影视源"
-          desc="影视源来自你添加的 JSON 配置。到「设置」里添加一个订阅地址或本地配置文件，这里就会列出全部站点。"
+          title="還沒有任何影視源"
+          desc="影視源來自你新增的 JSON 配置。到「設定」裡新增一個訂閱地址或本地設定檔，這裡就會列出全部站點。"
         />
       </div>
     )
@@ -96,18 +96,18 @@ export function Sites(): JSX.Element {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">影视源</div>
+          <div className="page-title">影視源</div>
           <div className="page-sub">
-            共 {sites.length} 个站点 · 启用 {sites.filter((s) => s.enabled).length} 个 ·
-            当前列表 {filtered.length} 个
+            共 {sites.length} 個站點 · 啟用 {sites.filter((s) => s.enabled).length} 個 ·
+            當前列表 {filtered.length} 個
           </div>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-sm" onClick={() => void refreshSites()}>
-            <Icon name="refresh" size={14} /> 刷新列表
+            <Icon name="refresh" size={14} /> 重新整理列表
           </button>
           <button type="button" className="btn btn-sm" onClick={() => void testAllVisible()}>
-            <Icon name="check" size={14} /> 测试当前列表
+            <Icon name="check" size={14} /> 測試當前列表
           </button>
           <button
             type="button"
@@ -125,7 +125,7 @@ export function Sites(): JSX.Element {
           <span className="search-icon">
             <Icon name="search" size={15} />
           </span>
-          <input value={kw} placeholder="搜索站点名称 / key / 接口" onChange={(e) => setKw(e.target.value)} />
+          <input value={kw} placeholder="搜尋站點名稱 / key / 介面" onChange={(e) => setKw(e.target.value)} />
         </div>
 
         <div className="chips">
@@ -134,7 +134,7 @@ export function Sites(): JSX.Element {
             className={`chip${typeFilter === 'all' ? ' active' : ''}`}
             onClick={() => setTypeFilter('all')}
           >
-            全部类型 <span className="chip-count">{sites.length}</span>
+            全部型別 <span className="chip-count">{sites.length}</span>
           </button>
           {TYPE_ORDER.filter((t) => typeCounts.has(t)).map((t) => (
             <button
@@ -171,7 +171,7 @@ export function Sites(): JSX.Element {
           className={`chip${onlyEnabled ? ' active' : ''}`}
           onClick={() => setOnlyEnabled((v) => !v)}
         >
-          只看已启用
+          只看已啟用
         </button>
       </div>
 
@@ -185,16 +185,16 @@ export function Sites(): JSX.Element {
                   checked={site.enabled}
                   disabled={Boolean(site.unsupported)}
                   onChange={(v) => void setSiteEnabled(site.key, v)}
-                  title={site.unsupported ?? '启用 / 停用该站点'}
+                  title={site.unsupported ?? '啟用 / 停用該站點'}
                 />
 
                 <div className="list-row-main">
                   <div className="list-row-title site-name">
                     <span className="truncate">{site.name}</span>
                     <span className={`tag ${SITE_TYPE_TAG[site.type]}`}>{SITE_TYPE_LABEL[site.type]}</span>
-                    {site.searchable ? <span className="tag tag-outline">可搜索</span> : null}
+                    {site.searchable ? <span className="tag tag-outline">可搜尋</span> : null}
                     {!site.searchable && !site.unsupported ? (
-                      <span className="tag tag-outline">仅浏览</span>
+                      <span className="tag tag-outline">僅瀏覽</span>
                     ) : null}
                   </div>
                   <div className="list-row-sub">
@@ -203,7 +203,7 @@ export function Sites(): JSX.Element {
                     {site.unsupported ? (
                       <span style={{ color: 'var(--warn)' }}>{site.unsupported}</span>
                     ) : (
-                      <span className="mono">{site.api || '未配置接口'}</span>
+                      <span className="mono">{site.api || '未配置介面'}</span>
                     )}
                   </div>
                 </div>
@@ -216,10 +216,10 @@ export function Sites(): JSX.Element {
                 ) : typeof site.health === 'number' ? (
                   <span className="health">
                     <span className={`dot ${site.health >= 0 ? 'ok' : 'bad'}`} />
-                    {site.health >= 0 ? `${site.health}ms` : '失败'}
+                    {site.health >= 0 ? `${site.health}ms` : '失敗'}
                   </span>
                 ) : (
-                  <span className="health">未测试</span>
+                  <span className="health">未測試</span>
                 )}
 
                 <div className="list-row-actions">
@@ -229,7 +229,7 @@ export function Sites(): JSX.Element {
                     disabled={Boolean(testing[site.key]) || Boolean(site.unsupported)}
                     onClick={() => void test(site)}
                   >
-                    {testing[site.key] ? <span className="spin" /> : null} 测试
+                    {testing[site.key] ? <span className="spin" /> : null} 測試
                   </button>
                 </div>
               </div>
@@ -237,7 +237,7 @@ export function Sites(): JSX.Element {
           })}
 
           {!filtered.length ? (
-            <EmptyState icon={<Icon name="search" size={26} />} title="没有匹配的站点" desc="换个关键词或清空筛选条件试试。" />
+            <EmptyState icon={<Icon name="search" size={26} />} title="沒有匹配的站點" desc="換個關鍵詞或清空篩選條件試試。" />
           ) : null}
         </div>
       </div>

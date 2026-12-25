@@ -1,6 +1,6 @@
 import type { Line } from '@shared/types'
 
-/** 看起来像视频直链的地址；不是直链的大概率得走解析接口（M4）或外部播放器 */
+/** 看起來像影片直連網址的地址；不是直連網址的大機率得走解析介面（M4）或外部播放器 */
 export function isDirectMedia(url: string): boolean {
   return /\.(m3u8|mp4|flv|mkv|ts|avi|mov|webm|m4v|rmvb|wmv|mp3|m4a)(\?|#|$)/i.test(url)
 }
@@ -10,12 +10,12 @@ export function isHls(url: string): boolean {
 }
 
 /**
- * 挑一条默认线路：优先第一条「地址看起来能直接播」的线路。
+ * 挑一條預設線路：優先第一條「地址看起來能直接播」的線路。
  *
- * 实测发现采集站常把网页分享地址放在第 1 条线路，真正的 m3u8 在第 2 条
- * （例如量子资源的 liangzi 给的是 /share/xxx 分享页，lzm3u8 才是 index.m3u8）。
- * 直接播第 0 条会黑屏，所以这里先扫一遍。全都不是直链时退回第 0 条，
- * 交给外部播放器或后续的解析接口。
+ * 實測發現採集站常把網頁分享地址放在第 1 條線路，真正的 m3u8 在第 2 條
+ * （例如量子資源的 liangzi 給的是 /share/xxx 分享頁，lzm3u8 才是 index.m3u8）。
+ * 直接播第 0 條會黑屏，所以這裡先掃一遍。全都不是直連網址時退回第 0 條，
+ * 交給外部播放器或後續的解析介面。
  */
 export function pickPlayableLine(lines: Line[]): number {
   if (!lines.length) return 0

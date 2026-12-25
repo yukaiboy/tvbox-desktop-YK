@@ -11,11 +11,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accent: '#2563EB',
   density: 'compact',
   sidebarCollapsed: false,
-  // 采集站里「XX解说 / 一口气看完」这类二创短片和正片同名同封面，默认挡掉
+  // 採集站裡「XX解說 / 一口氣看完」這類二創短片和正片同名同封面，預設擋掉
   filterCommentary: true,
   externalPlayer: { command: '', args: ['{url}'], prefer: ['PotPlayer', 'mpv', 'VLC'] },
   window: { width: 1440, height: 900 },
-  // API Key 默认留空：没填之前「AI 总结本集」按钮会提示去设置页填
+  // API Key 預設留空：沒填之前「AI 總結本集」按鈕會提示去設定頁填
   ai: { apiKey: '', model: 'deepseek-flash', baseUrl: '' }
 }
 

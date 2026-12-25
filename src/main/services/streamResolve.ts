@@ -3,17 +3,17 @@ import { ROOM_URL_RE } from '@shared/liveUrl'
 import { DEFAULT_UA } from './http'
 
 /**
- * 房间号频道（虎牙 / 抖音）的地址解析。
+ * 房間號頻道（虎牙 / 抖音）的地址解析。
  *
- * 为什么不能在直播源里直接写 m3u8：
- *   · 虎牙 `data.stream.hls.multiLine[].url` 带 wsSecret / wsTime / fm，几小时就失效；
- *   · 抖音 `hls_pull_url_map` 每次进房都不一样。
- * 所以直播源里只写 `huya://<房间号>` 或 `douyin://<web_rid>`，用户点开频道时才换真地址。
+ * 為什麼不能在直播源裡直接寫 m3u8：
+ *   · 虎牙 `data.stream.hls.multiLine[].url` 帶 wsSecret / wsTime / fm，幾小時就失效；
+ *   · 抖音 `hls_pull_url_map` 每次進房都不一樣。
+ * 所以直播源裡只寫 `huya://<房間號>` 或 `douyin://<web_rid>`，使用者點開頻道時才換真地址。
  *
- * 两个平台都校验 Referer，而且必须带浏览器 UA，缺任一个都是 403。
+ * 兩個平台都校驗 Referer，而且必須帶瀏覽器 UA，缺任一個都是 403。
  */
 
-/** 解析时不能设太短：抖音要先取一次首页拿 ttwid，再进房 */
+/** 解析時不能設太短：抖音要先取一次首頁拿 ttwid，再進房 */
 const TIMEOUT = 12_000
 
 async function fetchRaw(
@@ -37,22 +37,22 @@ async function fetchRaw(
     return { text, cookies }
   } catch (err) {
     const e = err as Error
-    if (e.name === 'AbortError') throw new Error(`解析超时（${Math.round(timeout / 1000)}s）`)
-    throw new Error(`解析失败：${e.message}`)
+    if (e.name === 'AbortError') throw new Error(`解析超時（${Math.round(timeout / 1000)}s）`)
+    throw new Error(`解析失敗：${e.message}`)
   } finally {
     clearTimeout(timer)
   }
 }
 
 /**
- * 拉一个地址看它到底是哪种 m3u8。
+ * 拉一個地址看它到底是哪種 m3u8。
  *
- * 这里必须区分「媒体播放列表」和「主播放列表」，否则会踩一个大坑：
- * 虎牙 TX/AL 两条线给的是**主播放列表**（只有 `#EXT-X-STREAM-INF`），
- * 里面那一条变体地址被改写成 `http://<边缘节点IP>/tx.hls.huya.com/src/...`，
- * 浏览器带着 `Host: <IP>` 去拉一律 403（实测过还原主机名、加 Origin、加 Referer 都还是 403）。
- * 而 HS 那条直接给**媒体播放列表**（有 `#EXTINF`），分片是相对路径，实测 200 + `video/MP2T`。
- * 所以优先要 media，master 只当兜底。
+ * 這裡必須區分「媒體播放列表」和「主播放列表」，否則會踩一個大坑：
+ * 虎牙 TX/AL 兩條線給的是**主播放列表**（只有 `#EXT-X-STREAM-INF`），
+ * 裡面那一條變體地址被改寫成 `http://<邊緣節點IP>/tx.hls.huya.com/src/...`，
+ * 瀏覽器帶著 `Host: <IP>` 去拉一律 403（實測過還原主機名、加 Origin、加 Referer 都還是 403）。
+ * 而 HS 那條直接給**媒體播放列表**（有 `#EXTINF`），分片是相對路徑，實測 200 + `video/MP2T`。
+ * 所以優先要 media，master 只當兜底。
  */
 async function probePlaylist(
   url: string,
@@ -67,17 +67,17 @@ async function probePlaylist(
   }
 }
 
-/* ---------- 会话层补 Referer ---------- */
+/* ---------- 會話層補 Referer ---------- */
 
 /**
- * hls.js 用 XHR 拉播放列表和分片，而 `Referer` 是浏览器的 forbidden header ——
- * `xhr.setRequestHeader('Referer', …)` 会被**静默忽略**。实测发出去的是页面自己的来源
- * （`http://localhost:5173/`），虎牙边缘节点因此对分片回 403，播放器停在 readyState 0
- * 且不报错（`video.error` 一直是 null），非常难查。
+ * hls.js 用 XHR 拉播放列表和分片，而 `Referer` 是瀏覽器的 forbidden header ——
+ * `xhr.setRequestHeader('Referer', …)` 會被**靜默忽略**。實測發出去的是頁面自己的來源
+ * （`http://localhost:5173/`），虎牙邊緣節點因此對分片回 403，播放器停在 readyState 0
+ * 且不報錯（`video.error` 一直是 null），非常難查。
  *
- * 所以只能在会话层补：用 `webRequest.onBeforeSendHeaders` 给虎牙/抖音的请求写上正确来源。
- * 只按域名后缀判断，因为虎牙会把分片地址改写成 `http://<边缘节点IP>/tx.hls.huya.com/src/…`，
- * 主机名跑到了 path 里，按 host 匹配会漏。
+ * 所以只能在會話層補：用 `webRequest.onBeforeSendHeaders` 給虎牙/抖音的請求寫上正確來源。
+ * 只按域名字尾判斷，因為虎牙會把分片地址改寫成 `http://<邊緣節點IP>/tx.hls.huya.com/src/…`，
+ * 主機名跑到了 path 裡，按 host 匹配會漏。
  */
 const REFERER_RULES: Array<{ re: RegExp; referer: string; origin: string }> = [
   { re: /huya\.com/i, referer: 'https://www.huya.com/', origin: 'https://www.huya.com' },
@@ -88,7 +88,7 @@ const REFERER_RULES: Array<{ re: RegExp; referer: string; origin: string }> = [
   }
 ]
 
-/** 命中平台规则时返回要补的头部；https 才补 Origin（http 下实测不需要，多补反而可能被拒） */
+/** 命中平台規則時返回要補的頭部；https 才補 Origin（http 下實測不需要，多補反而可能被拒） */
 export function headersFor(url: string): Record<string, string> | null {
   const rule = REFERER_RULES.find((r) => r.re.test(url))
   if (!rule) return null
@@ -119,20 +119,20 @@ async function resolveHuya(roomId: string): Promise<LiveResolved> {
   try {
     json = JSON.parse(text)
   } catch {
-    throw new Error('虎牙返回的不是 JSON，接口可能改了')
+    throw new Error('虎牙返回的不是 JSON，介面可能改了')
   }
 
   const data = json.data
-  if (!data) throw new Error(json.message || '虎牙没有返回房间数据')
+  if (!data) throw new Error(json.message || '虎牙沒有返回房間資料')
 
   const status = (data.liveStatus ?? '').toUpperCase()
-  if (status === 'OFF' || status === '') throw new Error('主播当前没有开播')
-  if (status === 'REPLAY') throw new Error('主播当前没有开播（房间在放录像）')
+  if (status === 'OFF' || status === '') throw new Error('主播當前沒有開播')
+  if (status === 'REPLAY') throw new Error('主播當前沒有開播（房間在放錄影）')
 
   const lines = (data.stream?.hls?.multiLine ?? []).filter((l) => /\.m3u8/i.test(l.url ?? ''))
-  if (!lines.length) throw new Error('虎牙没有给出 HLS 线路')
+  if (!lines.length) throw new Error('虎牙沒有給出 HLS 線路')
 
-  // AL（阿里云）实测常年 403，排到最后；HS 优先，因为它直接给媒体播放列表
+  // AL（阿里雲）實測常年 403，排到最後；HS 優先，因為它直接給媒體播放列表
   const rank = (t?: string): number => (t === 'HS' ? 0 : t === 'AL' ? 2 : 1)
   const ordered = [...lines].sort((a, b) => rank(a.cdnType) - rank(b.cdnType))
 
@@ -143,11 +143,11 @@ async function resolveHuya(roomId: string): Promise<LiveResolved> {
     if (probe.media) return { url: line.url, referer, line: line.cdnType || undefined }
     if (!masterFallback) masterFallback = line
   }
-  // 退而求其次：主播放列表里的变体地址多数播不了，但万一某天能播也不至于直接报错
+  // 退而求其次：主播放列表裡的變體地址多數播不了，但萬一某天能播也不至於直接報錯
   if (masterFallback) {
     return { url: masterFallback.url, referer, line: masterFallback.cdnType || undefined }
   }
-  throw new Error(`虎牙给了 ${lines.length} 条线路，但没有一条能拉下来`)
+  throw new Error(`虎牙給了 ${lines.length} 條線路，但沒有一條能拉下來`)
 }
 
 /* ---------- 抖音 ---------- */
@@ -161,7 +161,7 @@ interface DouyinRoom {
 
 async function resolveDouyin(webRid: string): Promise<LiveResolved> {
   const referer = 'https://live.douyin.com/'
-  // 先进一次首页拿 ttwid：没有它进房接口会返回空数据
+  // 先進一次首頁拿 ttwid：沒有它進房介面會返回空資料
   const home = await fetchRaw('https://live.douyin.com/', { accept: 'text/html' })
   const cookie = home.cookies.join('; ')
 
@@ -178,29 +178,29 @@ async function resolveDouyin(webRid: string): Promise<LiveResolved> {
   try {
     json = JSON.parse(text)
   } catch {
-    throw new Error('抖音返回的不是 JSON，可能需要签名参数了')
+    throw new Error('抖音返回的不是 JSON，可能需要簽名引數了')
   }
 
   const room = json.data?.data?.[0]
-  if (!room) throw new Error('抖音没有返回房间数据，房间号可能不对')
+  if (!room) throw new Error('抖音沒有返回房間資料，房間號可能不對')
 
   const status = Number(room.status ?? 0)
-  if (status === 4) throw new Error('主播当前没有开播（本场已结束）')
-  if (status !== 2) throw new Error('主播当前没有开播')
+  if (status === 4) throw new Error('主播當前沒有開播（本場已結束）')
+  if (status !== 2) throw new Error('主播當前沒有開播')
 
   const map = room.stream_url?.hls_pull_url_map ?? {}
-  // 清晰度从高到低，缺档就往下退
+  // 清晰度從高到低，缺檔就往下退
   const pick = ['FULL_HD1', 'HD1', 'SD1', 'SD2'].map((k) => map[k]).find(Boolean) ?? Object.values(map)[0]
-  if (!pick) throw new Error('抖音没有给出 HLS 线路')
+  if (!pick) throw new Error('抖音沒有給出 HLS 線路')
 
   return { url: pick, referer, line: room.owner?.nickname || undefined }
 }
 
-/** 把 `huya://` / `douyin://` 房间地址换成能播的 m3u8 */
+/** 把 `huya://` / `douyin://` 房間地址換成能播的 m3u8 */
 export async function resolveRoomUrl(raw: string): Promise<LiveResolved> {
   const url = (raw ?? '').trim()
   const m = url.match(ROOM_URL_RE)
-  if (!m) throw new Error(`不认识的房间地址：${url}`)
+  if (!m) throw new Error(`不認識的房間地址：${url}`)
   const [, platform, roomId] = m
   return platform.toLowerCase() === 'huya' ? resolveHuya(roomId) : resolveDouyin(roomId)
 }

@@ -1,8 +1,8 @@
 import type { Site } from '@shared/types'
 
 /**
- * 苹果CMS(MacCMS V10) 接口地址构造。
- * 同时支持「基地址 + 参数」和「模板地址（含 {ac} {wd} {pg} {t} {ids} 占位符）」两种写法。
+ * 蘋果CMS(MacCMS V10) 介面地址構造。
+ * 同時支援「基地址 + 引數」和「模板地址（含 {ac} {wd} {pg} {t} {ids} 佔位符）」兩種寫法。
  */
 
 export interface CmsQuery {
@@ -37,9 +37,9 @@ export function buildCmsUrl(site: Site, query: CmsQuery): string {
 
   if (templated) {
     let out = url.replace(/\{h\}/g, String(query.h ?? ''))
-    // 模板里没有 {ids} 槽位时，详情请求还是要能带上 ids：
-    // 只替换不追加的话，`?ac={ac}&t={t}&pg={pg}&wd={wd}` 这种模板
-    // 永远取不到详情页（实测桩上就是这个现象——点进去一直解析不出剧集）。
+    // 模板裡沒有 {ids} 槽位時，詳情請求還是要能帶上 ids：
+    // 只替換不追加的話，`?ac={ac}&t={t}&pg={pg}&wd={wd}` 這種模板
+    // 永遠取不到詳情頁（實測樁上就是這個現象——點進去一直解析不出劇集）。
     if (query.ids !== undefined && !/[?&]ids=/.test(out)) {
       const sep = out.includes('?') ? (out.endsWith('?') || out.endsWith('&') ? '' : '&') : '?'
       out = `${out}${sep}ids=${encodeURIComponent(String(query.ids))}`
@@ -47,7 +47,7 @@ export function buildCmsUrl(site: Site, query: CmsQuery): string {
     return out
   }
 
-  // 基地址模式：安全拼接查询串
+  // 基地址模式：安全拼接查詢串
   const params = new URLSearchParams()
   if (query.ac) params.set('ac', query.ac)
   if (query.wd !== undefined) params.set('wd', query.wd)
@@ -62,23 +62,23 @@ export function buildCmsUrl(site: Site, query: CmsQuery): string {
 }
 
 /**
- * 分类浏览用的地址，和 buildCmsUrl 的区别是 t 可以传多个。
+ * 分類瀏覽用的地址，和 buildCmsUrl 的區別是 t 可以傳多個。
  *
- * 苹果CMS 把同一个大类拆成一堆叶子分类（电影 → 动作片/喜剧片/爱情片…），
- * 而**父分类 id 查不出任何东西**（实测 t=1 返回 0 条），只能落到叶子上。
+ * 蘋果CMS 把同一個大類拆成一堆葉子分類（電影 → 動作片/喜劇片/愛情片…），
+ * 而**父分類 id 查不出任何東西**（實測 t=1 返回 0 條），只能落到葉子上。
  *
- * 注意：**不要指望把多个叶子 id 并列进同一次请求**。实测重复的 t 参数是
- * 「最后一个生效」而不是 OR——`t=6&t=7` 的 total 等于 t=7 的 total、返回的也全是
- * 喜剧片，`t=6,7` 则只认第一个。所以调用方（category.ts）对每个子分类单独发一次请求，
- * 拿回来自己合并；这里传多个 id 只是给模板式站点留个兜底。
- * 模板式站点只有一个 {t} 槽位，塞不下多个值，只取第一个叶子。
+ * 注意：**不要指望把多個葉子 id 並列進同一次請求**。實測重複的 t 引數是
+ * 「最後一個生效」而不是 OR——`t=6&t=7` 的 total 等於 t=7 的 total、返回的也全是
+ * 喜劇片，`t=6,7` 則只認第一個。所以呼叫方（category.ts）對每個子分類單獨發一次請求，
+ * 拿回來自己合併；這裡傳多個 id 只是給模板式站點留個兜底。
+ * 模板式站點只有一個 {t} 槽位，塞不下多個值，只取第一個葉子。
  */
 export function buildCmsBrowseUrl(site: Site, ac: string, types: string[], pg: number): string {
   const api = site.api ?? ''
-  // 只要地址里有任何占位符就算模板式。不能只认 {t}：像
-  // `...?ac={ac}&pg={pg}&wd={wd}` 这种没有 {t} 的模板，如果走下面的「追加参数」
-  // 分支，模板里的字面量 {ac}/{pg}/{wd} 会和新参数同时留在 URL 上，
-  // 服务端读到哪一个完全看它先取哪个，等于随机。
+  // 只要地址裡有任何佔位符就算模板式。不能只認 {t}：像
+  // `...?ac={ac}&pg={pg}&wd={wd}` 這種沒有 {t} 的模板，如果走下面的「追加引數」
+  // 分支，模板裡的字面量 {ac}/{pg}/{wd} 會和新引數同時留在 URL 上，
+  // 服務端讀到哪一個完全看它先取哪個，等於隨機。
   const templated = /\{(ac|wd|kw|key|keyword|pg|page|t|type|typeid|class|ids|id|h)\}/.test(api)
   if (templated) {
     return buildCmsUrl(site, { ac: ac as CmsQuery['ac'], t: types[0] ?? '', pg })
@@ -91,7 +91,7 @@ export function buildCmsBrowseUrl(site: Site, ac: string, types: string[], pg: n
   return `${api}${sep}${params.toString()}`
 }
 
-/** 归一化苹果CMS 返回，容忍 code 为 1 / "1" / "ok" 等写法 */
+/** 歸一化蘋果CMS 返回，容忍 code 為 1 / "1" / "ok" 等寫法 */
 export function isCmsOk(payload: unknown): boolean {  if (!payload || typeof payload !== 'object') return false
   const code = (payload as Record<string, unknown>).code
   if (code === undefined || code === null || code === '') return true

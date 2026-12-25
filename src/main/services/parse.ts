@@ -4,31 +4,31 @@ import { listSources, getParsed } from './sources'
 import { readStore, writeStore } from './store'
 
 /**
- * 解析接口（TVBox 里的 parses）。
+ * 解析介面（TVBox 裡的 parses）。
  *
- * 为什么需要它：不少采集站的线路给的不是直链，而是一个**分享页地址**
- * （实测素博的 `subyun` 线路就是 `https://play.xluuss.com/play/nelOoxJd`），
- * 这种地址交给 <video> 是播不出来的，得先拿它去问「解析接口」换一个真地址。
+ * 為什麼需要它：不少採集站的線路給的不是直連網址，而是一個**分享頁地址**
+ * （實測素博的 `subyun` 線路就是 `https://play.xluuss.com/play/nelOoxJd`），
+ * 這種地址交給 <video> 是播不出來的，得先拿它去問「解析介面」換一個真地址。
  *
- * 协议（TVBox 的约定）：把分享页地址做 URL 编码后接到接口后面，
+ * 協議（TVBox 的約定）：把分享頁地址做 URL 編碼後接到介面後面，
  *   https://okjx.cc/?url=https%3A%2F%2Fplay.xluuss.com%2Fplay%2FnelOoxJd
- * 响应可能是三种东西，都要认：
- *   · 直接 302 到 m3u8（看最终 URL）；
- *   · JSON，地址在 url / data.url / result.url 之类的键里；
- *   · 一段网页，地址藏在 `var main = "..."` 或 `player_aaaa={"url":"..."}` 里。
+ * 響應可能是三種東西，都要認：
+ *   · 直接 302 到 m3u8（看最終 URL）；
+ *   · JSON，地址在 url / data.url / result.url 之類的鍵裡；
+ *   · 一段網頁，地址藏在 `var main = "..."` 或 `player_aaaa={"url":"..."}` 裡。
  *
- * 只做 HTTP 那一类（type=1/2）。type=0 是要真实浏览器嗅探的，先不碰。
+ * 只做 HTTP 那一類（type=1/2）。type=0 是要真實瀏覽器嗅探的，先不碰。
  */
 
 const STATS = 'parse-stats'
 const CUSTOM = 'parses'
 
-/** 单条解析的超时（秒）。解析接口本身要替我们去第三方站点抓地址，给宽一点 */
+/** 單條解析的超時（秒）。解析介面本身要替我們去第三方站點抓地址，給寬一點 */
 const PARSE_TIMEOUT = 8
-/** 一轮解析最多花多久（毫秒）。轮询完所有接口不能无限等下去 */
+/** 一輪解析最多花多久（毫秒）。輪詢完所有介面不能無限等下去 */
 const PARSE_BUDGET = 24_000
 
-/** 设置页「测一下」默认拿这个网页地址当素材 —— 一个公开的视频页 */
+/** 設定頁「測一下」預設拿這個網頁地址當素材 —— 一個公開的影片頁 */
 export const SAMPLE_TARGET = 'https://v.qq.com/x/cover/mzc00200mp8vo9b.html'
 
 /* ---------- 地址判定 ---------- */
@@ -37,11 +37,11 @@ const MEDIA_RE = /\.(m3u8|mp4|flv|mkv|ts|mov|avi|webm|m4v|mpd|mp3|m4a)(\?|#|$)/i
 const DIRECT_RE = /^(https?|rtmp|rtsp|file):\/\//i
 
 /**
- * 这个地址能不能直接交给播放器。
+ * 這個地址能不能直接交給播放器。
  *
- * 判据只有「看起来是不是媒体文件」这一条 —— 不做域名白名单，因为采集站的 CDN
- * 域名每天都在换，白名单一定会误判。反过来，把网页地址当直链播放的表现是
- * 播放器一直转圈、不报错（实测过），所以宁可多走一次解析也不要把网页直接丢进去。
+ * 判據只有「看起來是不是媒體檔案」這一條 —— 不做域名白名單，因為採集站的 CDN
+ * 域名每天都在換，白名單一定會誤判。反過來，把網頁地址當直連網址播放的表現是
+ * 播放器一直轉圈、不報錯（實測過），所以寧可多走一次解析也不要把網頁直接丟進去。
  */
 export function isDirectMedia(raw: string): boolean {
   const url = (raw ?? '').trim()
@@ -51,23 +51,23 @@ export function isDirectMedia(raw: string): boolean {
 }
 
 /**
- * 把分享页地址接成解析接口的请求地址。
+ * 把分享頁地址接成解析介面的請求地址。
  *
- * 三种写法都要认：
- *   `...?url=`（TVBox 配置里最常见，末尾已经带等号，直接接）
- *   `...?a=1`（已经有别的参数，用 & 接）
- *   `.../jx/`（什么都没有，用 ? 接）
+ * 三種寫法都要認：
+ *   `...?url=`（TVBox 配置裡最常見，末尾已經帶等號，直接接）
+ *   `...?a=1`（已經有別的引數，用 & 接）
+ *   `.../jx/`（什麼都沒有，用 ? 接）
  */
 export function buildParseUrl(template: string, target: string): string {
   const tpl = (template ?? '').trim()
-  if (!tpl) throw new Error('解析接口地址为空')
+  if (!tpl) throw new Error('解析介面地址為空')
   if (/\{url\}/i.test(tpl)) return tpl.replace(/\{url\}/gi, encodeURIComponent(target))
   if (/[?&][^=&]*=$/.test(tpl)) return tpl + encodeURIComponent(target)
   const sep = tpl.includes('?') ? '&' : '?'
   return `${tpl}${sep}url=${encodeURIComponent(target)}`
 }
 
-/* ---------- 从响应里挖地址 ---------- */
+/* ---------- 從響應裡挖地址 ---------- */
 
 function unescapeUrl(raw: string): string {
   return raw
@@ -81,11 +81,11 @@ function unescapeUrl(raw: string): string {
 const URL_KEYS = ['url', 'playurl', 'play_url', 'm3u8', 'src', 'video', 'link', 'address']
 
 /**
- * 一眼就能看出不是播放地址的后缀。
+ * 一眼就能看出不是播放地址的字尾。
  *
- * 实测踩过两次：腾讯的剧集页里扫出 `xxx_avatar.png`；某个解析接口的跳板页里
- * 扫出 `wasm_exec.js`，还被当成「解析成功了」。这两种都要挡掉。
- * 反过来，**没有后缀**的地址要放行 —— 不少接口给的就是 `…/live/abc?token=…`。
+ * 實測踩過兩次：騰訊的劇集頁裡掃出 `xxx_avatar.png`；某個解析介面的跳板頁裡
+ * 掃出 `wasm_exec.js`，還被當成「解析成功了」。這兩種都要擋掉。
+ * 反過來，**沒有字尾**的地址要放行 —— 不少介面給的就是 `…/live/abc?token=…`。
  */
 const NON_MEDIA_RE =
   /\.(js|mjs|cjs|css|json|xml|html?|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|map|txt|apk|zip)(\?|#|$)/i
@@ -98,18 +98,18 @@ function looksLikeStream(url: string): boolean {
 function asPlayable(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const url = unescapeUrl(value)
-  // 必须是完整地址，而且中间不能有空格 —— 否则多半是从一段 JS 里截出来的残片
+  // 必須是完整地址，而且中間不能有空格 —— 否則多半是從一段 JS 裡截出來的殘片
   if (!DIRECT_RE.test(url) || /\s/.test(url)) return null
   return url
 }
 
 /**
- * 直接在整段响应里扫一个媒体文件地址。
+ * 直接在整段響應裡掃一個媒體檔案地址。
  *
- * 这条比「猜变量名」有用得多：实测素博的分享页就是个 DPlayer 壳，地址写成
+ * 這條比「猜變數名」有用得多：實測素博的分享頁就是個 DPlayer 殼，地址寫成
  *   const vid = 'https://play.xluuss.com/play/nelOoxJd/index.m3u8';
- * 变量名千奇百怪（vid / main / playerUrl…），但**后缀是骗不了人的**。
- * 优先 m3u8，其次其它容器格式。
+ * 變數名千奇百怪（vid / main / playerUrl…），但**字尾是騙不了人的**。
+ * 優先 m3u8，其次其它容器格式。
  */
 function scanMediaUrl(text: string): string | null {
   const flat = unescapeUrl(text)
@@ -133,13 +133,13 @@ function deepFindUrl(node: unknown, depth = 0): string | null {
   if (typeof node !== 'object') return null
 
   const obj = node as Record<string, unknown>
-  // 先按已知的键名找
+  // 先按已知的鍵名找
   for (const key of Object.keys(obj)) {
     if (!URL_KEYS.includes(key.toLowerCase())) continue
     const hit = deepFindUrl(obj[key], depth + 1)
     if (hit) return hit
   }
-  // 再进常见的容器键
+  // 再進常見的容器鍵
   for (const key of ['data', 'result', 'info', 'content']) {
     if (key in obj) {
       const hit = deepFindUrl(obj[key], depth + 1)
@@ -150,19 +150,19 @@ function deepFindUrl(node: unknown, depth = 0): string | null {
 }
 
 /**
- * 从解析接口的响应里挖出真实播放地址。
+ * 從解析介面的響應裡挖出真實播放地址。
  *
- * `requireMedia` 是给「自己读播放页」那条路用的：读的是**任意一个网页**，
- * 里面的 `src=` / `url=` 可能是头像、广告、预告片，所以必须看得见媒体后缀才认
- * （实测踩过：腾讯的剧集页里扫出个 xxx_avatar.png）。而解析接口是专门干这个的，
- * 它返回什么就信什么 —— 有些接口给的是不带后缀的直链。
+ * `requireMedia` 是給「自己讀播放頁」那條路用的：讀的是**任意一個網頁**，
+ * 裡面的 `src=` / `url=` 可能是頭像、廣告、預告片，所以必須看得見媒體字尾才認
+ * （實測踩過：騰訊的劇集頁裡掃出個 xxx_avatar.png）。而解析介面是專門幹這個的，
+ * 它返回什麼就信什麼 —— 有些介面給的是不帶字尾的直連網址。
  */
 export function extractUrl(body: string, options: { requireMedia?: boolean } = {}): string | null {
   const text = (body ?? '').trim()
   if (!text) return null
   const accept = (value: string | null): string | null => {
     if (!value) return null
-    // 自己读网页时必须有媒体后缀；解析接口只要求「不像个静态资源」
+    // 自己讀網頁時必須有媒體字尾；解析介面只要求「不像個靜態資源」
     if (options.requireMedia) return isDirectMedia(value) ? value : null
     return looksLikeStream(value) ? value : null
   }
@@ -174,10 +174,10 @@ export function extractUrl(body: string, options: { requireMedia?: boolean } = {
     const hit = accept(deepFindUrl(parseLooseJson<unknown>(text)))
     if (hit) return hit
   } catch {
-    // 不是 JSON，继续按网页找
+    // 不是 JSON，繼續按網頁找
   }
 
-  // 整段扫一遍媒体地址 —— 比下面那串变量名模式管用得多
+  // 整段掃一遍媒體地址 —— 比下面那串變數名模式管用得多
   const scanned = scanMediaUrl(text)
   if (scanned) return scanned
 
@@ -192,14 +192,14 @@ export function extractUrl(body: string, options: { requireMedia?: boolean } = {
     /(?:src|url)\s*=\s*["'](https?:\\?\/\\?\/[^"']+)["']/i
   ]
   for (const re of patterns) {
-    // 要遍历所有匹配：第一个往往是个图片或脚本地址，直接取第一个就会误判
+    // 要遍歷所有匹配：第一個往往是個圖片或腳本地址，直接取第一個就會誤判
     for (const m of text.matchAll(new RegExp(re.source, `${re.flags.replace('g', '')}g`))) {
       const url = accept(asPlayable(m[1]))
       if (url) return url
     }
   }
 
-  // 爱奇艺那套播放器把结果塞在 player_aaaa 里
+  // 愛奇藝那套播放器把結果塞在 player_aaaa 裡
   const pm = /player_aaaa\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/i.exec(text)
   if (pm) {
     try {
@@ -214,11 +214,11 @@ export function extractUrl(body: string, options: { requireMedia?: boolean } = {
 }
 
 /**
- * 这个响应本身是不是一个「去别处」的跳板。
+ * 這個響應本身是不是一個「去別處」的跳板。
  *
- * 实测公开解析接口很爱这么干：`jx.aidouer.net` 什么都不解析，只回一个
+ * 實測公開解析介面很愛這麼幹：`jx.aidouer.net` 什麼都不解析，只回一個
  *   <meta http-equiv="refresh" content="3;url=https://jx.77flv.cc/?url=…">
- * 真正干活的在下一跳。不跟过去就永远只得到「没有可识别的播放地址」。
+ * 真正幹活的在下一跳。不跟過去就永遠只得到「沒有可識別的播放地址」。
  */
 export function extractRedirect(body: string, base: string): string | null {
   const text = (body ?? '').trim()
@@ -239,7 +239,7 @@ export function extractRedirect(body: string, base: string): string | null {
       const resolved = new URL(raw, base).toString()
       if (resolved !== base) return resolved
     } catch {
-      // 地址不合法就换下一个模式
+      // 地址不合法就換下一個模式
     }
   }
   return null
@@ -260,7 +260,7 @@ function flagsOf(item: ParseItem): string[] {
   return []
 }
 
-/** 配置里带的所有解析接口（只看已启用的配置源） */
+/** 配置裡帶的所有解析介面（只看已啟用的配置源） */
 async function configParses(): Promise<ParseItem[]> {
   const sources = await listSources()
   const out: ParseItem[] = []
@@ -276,7 +276,7 @@ function emptyStat(): ParseStat {
   return { ok: 0, fail: 0, lastOk: 0, lastMs: 0 }
 }
 
-/** 配置里带的 + 手动加的，去重后带上战绩 */
+/** 配置裡帶的 + 手動加的，去重後帶上戰績 */
 export async function listParses(): Promise<ParseInfo[]> {
   const stats = await readStore<Record<string, ParseStat>>(STATS, {})
   const custom = await readStore<ParseItem[]>(CUSTOM, [])
@@ -311,9 +311,9 @@ export async function addParse(input: {
   flags?: string[]
 }): Promise<ParseInfo[]> {
   const url = (input.url ?? '').trim()
-  if (!/^https?:\/\//i.test(url)) throw new Error('解析接口地址要以 http(s):// 开头')
+  if (!/^https?:\/\//i.test(url)) throw new Error('解析介面地址要以 http(s):// 開頭')
   const all = await listParses()
-  if (all.some((p) => p.url === url)) throw new Error('这条解析接口已经有了')
+  if (all.some((p) => p.url === url)) throw new Error('這條解析介面已經有了')
 
   const custom = await readStore<ParseItem[]>(CUSTOM, [])
   const flags = (input.flags ?? []).map((f) => f.trim()).filter(Boolean)
@@ -336,7 +336,7 @@ export async function removeParse(url: string): Promise<ParseInfo[]> {
   return listParses()
 }
 
-/** 清空可用性排行（换了网络环境、或者想重新比一遍时用） */
+/** 清空可用性排行（換了網路環境、或者想重新比一遍時用） */
 export async function resetParseStats(): Promise<ParseInfo[]> {
   writeStore(STATS, {})
   return listParses()
@@ -345,18 +345,18 @@ export async function resetParseStats(): Promise<ParseInfo[]> {
 /* ---------- 排行 ---------- */
 
 function scoreOf(stat: ParseStat): number {
-  // 拉普拉斯平滑：没测过的排在 1 胜 0 负和 0 胜 1 负之间，不会因为「没数据」被压到最后
+  // 拉普拉斯平滑：沒測過的排在 1 勝 0 負和 0 勝 1 負之間，不會因為「沒資料」被壓到最後
   const rate = (stat.ok + 1) / (stat.ok + stat.fail + 2)
   const speed = stat.lastMs > 0 ? Math.max(0, 1 - Math.min(stat.lastMs, 8000) / 8000) : 0.5
   return rate * 2 + speed
 }
 
 /**
- * 决定先试哪条解析。
+ * 決定先試哪條解析。
  *
- * 分档比按分数排更重要：声明了「我专门解析 subyun 这条线路」的接口，
- * 一定要排在通配的那批前面 —— 否则它可能被一堆更快的通配接口挤到后面，
- * 而通配接口对这条线路其实是解析不了的。
+ * 分檔比按分數排更重要：宣告了「我專門解析 subyun 這條線路」的介面，
+ * 一定要排在通配的那批前面 —— 否則它可能被一堆更快的通配介面擠到後面，
+ * 而通配介面對這條線路其實是解析不了的。
  */
 function orderParses(list: ParseInfo[], flag?: string, prefer?: string): ParseInfo[] {
   const tier = (p: ParseInfo): number => {
@@ -366,7 +366,7 @@ function orderParses(list: ParseInfo[], flag?: string, prefer?: string): ParseIn
     if (!flags.length) return 2
     return 3
   }
-  // type=0 是要真实浏览器嗅探的，纯 HTTP 多半换不出东西，放最后
+  // type=0 是要真實瀏覽器嗅探的，純 HTTP 多半換不出東西，放最後
   const kind = (p: ParseInfo): number => (p.type === 0 ? 1 : 0)
 
   return [...list].sort((a, b) => {
@@ -378,7 +378,7 @@ function orderParses(list: ParseInfo[], flag?: string, prefer?: string): ParseIn
   })
 }
 
-/* ---------- 单条解析 ---------- */
+/* ---------- 單條解析 ---------- */
 
 function headersOf(item: ParseInfo): Record<string, string> {
   const ext = item.ext as { header?: unknown } | undefined
@@ -388,17 +388,17 @@ function headersOf(item: ParseInfo): Record<string, string> {
       if (typeof v === 'string') out[k] = v
     }
   }
-  // 解析接口基本都校验来源，不带就是 403
+  // 解析介面基本都校驗來源，不帶就是 403
   if (!out.Referer) out.Referer = item.url
   return out
 }
 
-/** 最多跟几跳。实测常见的是一跳 meta refresh，给 3 跳足够，也防止绕圈 */
+/** 最多跟幾跳。實測常見的是一跳 meta refresh，給 3 跳足夠，也防止繞圈 */
 const MAX_HOPS = 3
 
 /**
- * 从一个地址出发，跟着跳转、逐跳找播放地址。
- * 「读播放页本身」和「问解析接口」走的是同一套逻辑，只是起点和请求头不同。
+ * 從一個地址出發，跟著跳轉、逐跳找播放地址。
+ * 「讀播放頁本身」和「問解析介面」走的是同一套邏輯，只是起點和請求頭不同。
  */
 async function walk(
   start: string,
@@ -414,15 +414,15 @@ async function walk(
       const res = await request(api, { timeout: PARSE_TIMEOUT, header: headers })
       const ms = Date.now() - started
 
-      // 一：自己 302 到了媒体文件
+      // 一：自己 302 到了媒體檔案
       if (res.finalUrl && res.finalUrl !== api && isDirectMedia(res.finalUrl)) {
         return { name: label, ok: true, ms, url: res.finalUrl }
       }
-      // 二：从响应体里挖
+      // 二：從響應體裡挖
       const text = decodeResponse(res)
       const found = extractUrl(text, { requireMedia: strict })
       if (found && found !== api) return { name: label, ok: true, ms, url: found }
-      // 三：这是个跳板，跟过去接着找
+      // 三：這是個跳板，跟過去接著找
       const next = extractRedirect(text, res.finalUrl || api)
       if (!next || next === api) break
       current = next
@@ -431,29 +431,29 @@ async function walk(
       name: label,
       ok: false,
       ms: Date.now() - started,
-      error: current === start ? '没有拿到可识别的播放地址' : '跟着跳转找了几跳，还是没拿到播放地址'
+      error: current === start ? '沒有拿到可識別的播放地址' : '跟著跳轉找了幾跳，還是沒拿到播放地址'
     }
   } catch (err) {
     return { name: label, ok: false, ms: Date.now() - started, error: (err as Error).message }
   }
 }
 
-/** 这一步不走解析接口，只把「读出来」记在展示里，名字要让人看得懂 */
-const DIRECT_LABEL = '直接从播放页里取'
+/** 這一步不走解析介面，只把「讀出來」記在展示裡，名字要讓人看得懂 */
+const DIRECT_LABEL = '直接從播放頁裡取'
 
 /**
- * 先自己读一遍播放页。
+ * 先自己讀一遍播放頁。
  *
- * 很多采集站的「分享页」就是个 DPlayer 壳，地址明文写在脚本里
- * （实测素博的 subyun 线路就是），一次 GET 就能拿到，不必麻烦任何第三方解析。
- * 读不出来才去问解析接口 —— 顺序反过来的话，明明能自己解决的地址也要绕一圈外网。
+ * 很多採集站的「分享頁」就是個 DPlayer 殼，地址明文寫在腳本裡
+ * （實測素博的 subyun 線路就是），一次 GET 就能拿到，不必麻煩任何第三方解析。
+ * 讀不出來才去問解析介面 —— 順序反過來的話，明明能自己解決的地址也要繞一圈外網。
  */
 async function tryDirect(target: string): Promise<ParseAttempt> {
   const headers: Record<string, string> = {}
   try {
     headers.Referer = `${new URL(target).origin}/`
   } catch {
-    // 相对地址之类，不补来源
+    // 相對地址之類，不補來源
   }
   return walk(target, headers, DIRECT_LABEL, true)
 }
@@ -477,28 +477,28 @@ async function recordStat(url: string, attempt: ParseAttempt): Promise<void> {
   writeStore(STATS, stats)
 }
 
-/* ---------- 对外入口 ---------- */
+/* ---------- 對外入口 ---------- */
 
 export interface ResolveOptions {
-  /** 线路名（详情里的 line.name），用来挑专门解析这条线路的接口 */
+  /** 線路名（詳情裡的 line.name），用來挑專門解析這條線路的介面 */
   flag?: string
-  /** 用户在界面上手动指定的一条解析（按名字或地址） */
+  /** 使用者在介面上手動指定的一條解析（按名字或地址） */
   prefer?: string
 }
 
 /**
- * 把一个播放地址变成「真的能播的地址」。
+ * 把一個播放地址變成「真的能播的地址」。
  *
- * 直链直接放行；网页地址则按排行依次问每一条解析接口，第一个成功就返回。
- * 失败**不抛异常**，而是把每条接口的失败原因一起返回 —— 界面上要能列出来让用户
- * 知道是「全都挂了」还是「某一条超时」。
+ * 直連網址直接放行；網頁地址則按排行依次問每一條解析介面，第一個成功就返回。
+ * 失敗**不拋異常**，而是把每條介面的失敗原因一起返回 —— 介面上要能列出來讓使用者
+ * 知道是「全都掛了」還是「某一條超時」。
  */
 export async function resolvePlayUrl(
   rawUrl: string,
   options: ResolveOptions = {}
 ): Promise<ParseResult> {
   const url = (rawUrl ?? '').trim()
-  if (!url) throw new Error('没有播放地址')
+  if (!url) throw new Error('沒有播放地址')
 
   if (isDirectMedia(url)) {
     return { ok: true, url, direct: true, ms: 0, attempts: [] }
@@ -508,7 +508,7 @@ export async function resolvePlayUrl(
   const started = Date.now()
   const attempts: ParseAttempt[] = []
 
-  // 第一步：先自己把播放页读一遍。很多分享页地址就明文写在里面。
+  // 第一步：先自己把播放頁讀一遍。很多分享頁地址就明文寫在裡面。
   const direct = await tryDirect(url)
   attempts.push(direct)
   if (direct.ok && direct.url) {
@@ -529,7 +529,7 @@ export async function resolvePlayUrl(
       direct: false,
       ms: Date.now() - started,
       attempts,
-      error: '这个地址是网页而不是直链，播放页里也没找到播放地址，而配置里一条解析接口都没有'
+      error: '這個地址是網頁而不是直連網址，播放頁裡也沒找到播放地址，而配置裡一條解析介面都沒有'
     }
   }
 
@@ -537,7 +537,7 @@ export async function resolvePlayUrl(
 
   for (const item of ordered) {
     if (Date.now() - started > PARSE_BUDGET) {
-      attempts.push({ name: item.name, ok: false, ms: 0, error: '整体超时，没轮到这条' })
+      attempts.push({ name: item.name, ok: false, ms: 0, error: '整體超時，沒輪到這條' })
       continue
     }
     const attempt = await tryParse(item, url)
@@ -562,16 +562,16 @@ export async function resolvePlayUrl(
     direct: false,
     ms: Date.now() - started,
     attempts,
-    error: `${attempts.length} 条路子都没能换出地址（${reason}）`
+    error: `${attempts.length} 條路子都沒能換出地址（${reason}）`
   }
 }
 
-/** 单独测一条解析接口 */
+/** 單獨測一條解析介面 */
 export async function testParse(parseUrl: string, target?: string): Promise<ParseTestResult> {
   const use = (target ?? '').trim() || SAMPLE_TARGET
   const list = await listParses()
   const item = list.find((p) => p.url === parseUrl)
-  if (!item) throw new Error('没有这条解析接口')
+  if (!item) throw new Error('沒有這條解析介面')
   const attempt = await tryParse(item, use)
   await recordStat(item.url, attempt)
   return {

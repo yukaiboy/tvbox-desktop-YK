@@ -6,12 +6,12 @@ directories:
   output: release
   buildResources: build
 
-# 只打包构建产物，源码与开发依赖不进安装包
+# 只打包建置產物，原始碼與開發依賴不進安裝包
 files:
   - out/**/*
   - package.json
 
-# Windows 目标：NSIS 安装包 + 免安装 zip
+# Windows 目標：NSIS 安裝包 + 免安裝 zip
 win:
   target:
     - target: nsis
@@ -29,6 +29,6 @@ nsis:
   shortcutName: TVBox Desktop
   deleteAppDataOnUninstall: false
 
-# 国内网络下 builder 需要下载 nsis / winCodeSign 等二进制，走镜像
+# 國內網路下 builder 需要下載 nsis / winCodeSign 等二進位制，走映象
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

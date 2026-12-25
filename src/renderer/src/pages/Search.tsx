@@ -25,7 +25,7 @@ export function Search(): JSX.Element {
 
   const wdParam = params.get('wd') ?? ''
   const [siteFilter, setSiteFilter] = useState<string | null>(null)
-  /** 已经发起过的关键词，避免 URL 变化重复触发 */
+  /** 已經發起過的關鍵詞，避免 URL 變化重複觸發 */
   const lastRun = useRef('')
 
   const usable = useMemo(
@@ -33,7 +33,7 @@ export function Search(): JSX.Element {
     [sites]
   )
 
-  // 顶部搜索框进来时自动开搜；没有关键词时进分类目录
+  // 頂部搜尋框進來時自動開搜；沒有關鍵詞時進分類目錄
   useEffect(() => {
     if (!wdParam || !usable.length) return
     if (lastRun.current === wdParam) return
@@ -42,14 +42,14 @@ export function Search(): JSX.Element {
     void runSearch(wdParam)
   }, [wdParam, usable.length, runSearch])
 
-  // 目录是懒加载的：第一次进没有关键词的页面时拉一次，之后复用
+  // 目錄是懶載入的：第一次進沒有關鍵詞的頁面時拉一次，之後複用
   useEffect(() => {
     if (wdParam) return
     if (categories.length || categoriesLoading) return
     void loadCategories()
   }, [wdParam, categories.length, categoriesLoading, loadCategories])
 
-  // 从「搜索结果」切回「分类目录」时把上一次的搜索结果收掉
+  // 從「搜尋結果」切回「分類目錄」時把上一次的搜尋結果收掉
   const hadWd = useRef('')
   useEffect(() => {
     const previous = hadWd.current
@@ -63,10 +63,10 @@ export function Search(): JSX.Element {
   const isBrowsing = !wdParam
   const source = isBrowsing ? browse.results : search.results
 
-  // 分类浏览翻页时把「已经上屏的顺序」交给合并函数，否则新一页里和前面同名的条目
-  // 会让那一组多出一个源、按源数排序时整块跳到最前面，看起来就是「一翻页全部刷新」。
+  // 分類瀏覽翻頁時把「已經上屏的順序」交給合併函式，否則新一頁裡和前面同名的條目
+  // 會讓那一組多出一個源、按源數排序時整塊跳到最前面，看起來就是「一翻頁全部重新整理」。
   //
-  // 名次表由下面的 effect 维护；键对不上（刚换完分类）就不给提示。
+  // 名次表由下面的 effect 維護；鍵對不上（剛換完分類）就不給提示。
   const orderRef = useRef<{ key: string; map: Map<string, number>; seq: number }>({
     key: '',
     map: new Map(),
@@ -88,11 +88,11 @@ export function Search(): JSX.Element {
     [source, isBrowsing, search.wd, filterCommentary, previousOrder]
   )
 
-  // 维护名次表。第一页（或换分类）时整个重建 —— 那一轮的排序就是标准排序，拿它当基准；
-  // 之后只往里追加新名字，所以名次只增不改。
+  // 維護名次表。第一頁（或換分類）時整個重建 —— 那一輪的排序就是標準排序，拿它當基準；
+  // 之後只往裡追加新名字，所以名次只增不改。
   //
-  // 这里必须「重建」而不是「只追加」：同一个分类再点一次时 orderKey 根本没变，
-  // 只看 key 会沿用上一轮留下的名次，翻页时照样按旧名次重排。
+  // 這裡必須「重建」而不是「只追加」：同一個分類再點一次時 orderKey 根本沒變，
+  // 只看 key 會沿用上一輪留下的名次，翻頁時照樣按舊名次重排。
   useEffect(() => {
     const order = orderRef.current
     if (order.key !== orderKey || browse.page <= 1) {
@@ -122,18 +122,18 @@ export function Search(): JSX.Element {
   const busy = isBrowsing ? browse.running : search.running
   const progressTotal = search.total || usable.length
 
-  // ---------- 向下滚动自动加载 ----------
-  // 分类浏览一页只有 30 条，翻页全靠滚到底。用 IntersectionObserver 把「哨兵是否
-  // 进入视口下方 500px」记成一个布尔值，再在 effect 里判断要不要真的发请求——
-  // 不直接在回调里发请求，是因为「加载完新一页后哨兵可能还在视口里」这种情况
-  // 不会产生新的交叉事件，光靠回调会卡住不再继续加载。
+  // ---------- 向下滾動自動載入 ----------
+  // 分類瀏覽一頁只有 30 條，翻頁全靠滾到底。用 IntersectionObserver 把「哨兵是否
+  // 進入視口下方 500px」記成一個布林值，再在 effect 裡判斷要不要真的發請求——
+  // 不直接在回撥裡發請求，是因為「載入完新一頁後哨兵可能還在視口裡」這種情況
+  // 不會產生新的交叉事件，光靠回撥會卡住不再繼續載入。
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const [atBottom, setAtBottom] = useState(false)
-  // 必须和下面哨兵 div 的渲染条件完全一致：哨兵只在「已经选了大类且这一大类
-  // 首页加载完了」时才进 DOM。要是这里漏掉 !browse.running，effect 会在首屏还在
-  // 请求、div 尚未挂载时就跑一次，拿到空 ref 直接返回；等 running 变 false、div
-  // 真的出现时依赖没变、effect 不再重跑，观察器就永远没被挂上——表现为滚动到底
-  // 什么都不发生。
+  // 必須和下面哨兵 div 的渲染條件完全一致：哨兵只在「已經選了大類且這一大類
+  // 首頁載入完了」時才進 DOM。要是這裡漏掉 !browse.running，effect 會在首屏還在
+  // 請求、div 尚未掛載時就跑一次，拿到空 ref 直接返回；等 running 變 false、div
+  // 真的出現時依賴沒變、effect 不再重跑，觀察器就永遠沒被掛上——表現為滾動到底
+  // 什麼都不發生。
   const sentinelVisible = isBrowsing && Boolean(browse.bucket) && !browse.running
   const canLoadMore =
     sentinelVisible && !browse.error && browse.page < browse.pageCount && !busy
@@ -158,11 +158,11 @@ export function Search(): JSX.Element {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">{isBrowsing ? '分类浏览' : '聚合搜索'}</div>
+          <div className="page-title">{isBrowsing ? '分類瀏覽' : '聚合搜尋'}</div>
           <div className="page-sub">
             {isBrowsing ? <BrowseSub /> : (
-              `「${search.wd}」· ${okSites.length}/${progressTotal} 个站点有响应 · 命中 ${hitCount} 条 · 合并后 ${merged.length} 部${
-                hidden ? ` · 已挡掉 ${hidden} 条解说` : ''
+              `「${search.wd}」· ${okSites.length}/${progressTotal} 個站點有響應 · 命中 ${hitCount} 條 · 合併後 ${merged.length} 部${
+                hidden ? ` · 已擋掉 ${hidden} 條解說` : ''
               }`
             )}
           </div>
@@ -171,21 +171,21 @@ export function Search(): JSX.Element {
           {search.running ? (
             <span className="text-3 fs-13 hstack" style={{ gap: 8 }}>
               <span className="spin" />
-              正在搜索 {search.done}/{progressTotal}
+              正在搜尋 {search.done}/{progressTotal}
             </span>
           ) : null}
           {!isBrowsing || browse.bucket ? (
             <button type="button" className="btn btn-sm" onClick={clearResults}>
-              清空结果
+              清空結果
             </button>
           ) : null}
           <button
             type="button"
             className={`chip ${filterCommentary ? 'active' : ''}`}
-            title="隐藏「XX解说 / 一口气看完」这类和正片同名的二创短片"
+            title="隱藏「XX解說 / 一口氣看完」這類和正片同名的二創短片"
             onClick={() => void updateSettings({ filterCommentary: !filterCommentary })}
           >
-            <Icon name="filter" size={13} /> 过滤解说
+            <Icon name="filter" size={13} /> 過濾解說
             {hidden ? <span className="chip-count">{hidden}</span> : null}
           </button>
         </div>
@@ -194,11 +194,11 @@ export function Search(): JSX.Element {
       {!usable.length ? (
         <EmptyState
           icon={<Icon name="screen-off" size={26} />}
-          title="没有可用的影视源"
-          desc="先到「影视源」页启用几个苹果CMS或网页规则类型的站点。需要 Spider 的站点在桌面端无法运行，会自动跳过。"
+          title="沒有可用的影視源"
+          desc="先到「影視源」頁啟用幾個蘋果CMS或網頁規則型別的站點。需要 Spider 的站點在桌面端無法執行，會自動跳過。"
           actions={
             <Link className="btn btn-primary" to="/sites">
-              前往影视源
+              前往影視源
             </Link>
           }
         />
@@ -210,8 +210,8 @@ export function Search(): JSX.Element {
           loading={categoriesLoading}
           active={browse.bucket}
           onPick={(name) => {
-            // 「全部」要把每个子分类都查一遍（电影就有 8 个），慢得多。
-            // 所以点到多子分类的大类时先默认落在第一个子分类上，想全看再点「全部」。
+            // 「全部」要把每個子分類都查一遍（電影就有 8 個），慢得多。
+            // 所以點到多子分類的大類時先預設落在第一個子分類上，想全看再點「全部」。
             const bucket = categories.find((c) => c.name === name)
             void browseCategory(name, bucket && bucket.subs.length > 1 ? bucket.subs[0].name : '')
           }}
@@ -227,7 +227,7 @@ export function Search(): JSX.Element {
             className={`chip ${siteFilter === null ? 'active' : ''}`}
             onClick={() => setSiteFilter(null)}
           >
-            全部站点
+            全部站點
             <span className="chip-count">{merged.length}</span>
           </button>
           {source.map((r) => (
@@ -236,7 +236,7 @@ export function Search(): JSX.Element {
               type="button"
               className={`chip ${siteFilter === r.siteKey ? 'active' : ''}`}
               onClick={() => setSiteFilter(siteFilter === r.siteKey ? null : r.siteKey)}
-              title={r.ok ? `用时 ${r.ms}ms` : r.message}
+              title={r.ok ? `用時 ${r.ms}ms` : r.message}
             >
               <span className={`dot ${r.ok && r.list.length ? 'ok' : r.ok ? '' : 'bad'}`} />
               {r.siteName}
@@ -255,13 +255,13 @@ export function Search(): JSX.Element {
           </div>
         ) : (
           <EmptyState
-            title={busy ? '正在加载…' : '这里还没有内容'}
+            title={busy ? '正在載入…' : '這裡還沒有內容'}
             desc={
               busy
-                ? '还有站点在返回数据，结果会陆续出现。'
+                ? '還有站點在返回資料，結果會陸續出現。'
                 : isBrowsing
-                  ? '换个分类试试，或者到「影视源」页测试站点是否可用。'
-                  : '换个关键词试试，或者检查站点是否可用。'
+                  ? '換個分類試試，或者到「影視源」頁測試站點是否可用。'
+                  : '換個關鍵詞試試，或者檢查站點是否可用。'
             }
           />
         )
@@ -271,21 +271,21 @@ export function Search(): JSX.Element {
         <div className="load-more" ref={sentinelRef}>
           {browse.error ? (
             <>
-              <span className="text-3 fs-13">下一页加载失败：{browse.error}</span>
+              <span className="text-3 fs-13">下一頁載入失敗：{browse.error}</span>
               <button type="button" className="btn" onClick={() => void browseMore()}>
                 <Icon name="refresh" size={13} />
-                重试
+                重試
               </button>
             </>
           ) : browse.loadingMore ? (
             <span className="text-3 fs-13 hstack" style={{ gap: 8 }}>
               <span className="spin" />
-              正在加载第 {browse.page + 1} / {browse.pageCount} 页…
+              正在載入第 {browse.page + 1} / {browse.pageCount} 頁…
             </span>
           ) : browse.page < browse.pageCount ? (
-            <span className="text-3 fs-13">向下滚动自动加载 · 第 {browse.page} / {browse.pageCount} 页</span>
+            <span className="text-3 fs-13">向下滾動自動載入 · 第 {browse.page} / {browse.pageCount} 頁</span>
           ) : (
-            <span className="text-3 fs-13">已经到底了 · 共 {browse.page} 页</span>
+            <span className="text-3 fs-13">已經到底了 · 共 {browse.page} 頁</span>
           )}
         </div>
       ) : null}
@@ -293,8 +293,8 @@ export function Search(): JSX.Element {
       {!busy && source.length && failedSites.length ? (
         <details className="failed-sites">
           <summary>
-            {failedSites.length} 个站点没有返回结果
-            <span className="text-3 fs-12">（点开看原因）</span>
+            {failedSites.length} 個站點沒有返回結果
+            <span className="text-3 fs-12">（點開看原因）</span>
           </summary>
           <div className="list">
             {failedSites.map((r) => (
@@ -312,13 +312,13 @@ export function Search(): JSX.Element {
   )
 }
 
-/** 大类下有多少个站点能查（一个站点可能在多个子分类里出现，要去重） */
+/** 大類下有多少個站點能查（一個站點可能在多個子分類裡出現，要去重） */
 function bucketSites(bucket: CategoryBucket | undefined): number {
   if (!bucket) return 0
   return new Set(bucket.subs.flatMap((s) => s.sites.map((x) => x.siteKey))).size
 }
 
-/** 目录页的副标题：说明有多少个站点能读出来分类 */
+/** 目錄頁的副標題：說明有多少個站點能讀出來分類 */
 function BrowseSub(): JSX.Element {
   const categories = useApp((s) => s.categories)
   const browse = useApp((s) => s.browse)
@@ -331,15 +331,15 @@ function BrowseSub(): JSX.Element {
     return (
       <>
         「{browse.bucket}
-        {browse.sub ? ` · ${browse.sub}` : ''}」· 来自 {siteCount} 个站点 · 累计{' '}
-        {browse.results.reduce((n, r) => n + r.list.length, 0)} 条
+        {browse.sub ? ` · ${browse.sub}` : ''}」· 來自 {siteCount} 個站點 · 累計{' '}
+        {browse.results.reduce((n, r) => n + r.list.length, 0)} 條
       </>
     )
   }
-  return <>按类型浏览各个影视源的内容，选一个分类开始</>
+  return <>按型別瀏覽各個影視源的內容，選一個分類開始</>
 }
 
-/** 选中大类之后，在它下面再列一排子分类 */
+/** 選中大類之後，在它下面再列一排子分類 */
 function SubBar(): JSX.Element | null {
   const categories = useApp((s) => s.categories)
   const browse = useApp((s) => s.browse)
@@ -362,7 +362,7 @@ function SubBar(): JSX.Element | null {
           key={s.name}
           type="button"
           className={`chip ${browse.sub === s.name ? 'active' : ''}`}
-          title={`${s.sites.length} 个站点里有这个子分类`}
+          title={`${s.sites.length} 個站點裡有這個子分類`}
           onClick={() => void browseCategory(bucket.name, browse.sub === s.name ? '' : s.name)}
         >
           {s.name}
@@ -388,7 +388,7 @@ function CategoryBar({
     return (
       <div className="cat-bar">
         <span className="text-3 fs-13 hstack" style={{ gap: 8 }}>
-          <span className="spin" /> 正在读取各站点的分类…
+          <span className="spin" /> 正在讀取各站點的分類…
         </span>
       </div>
     )
@@ -397,7 +397,7 @@ function CategoryBar({
     return (
       <div className="cat-bar">
         <span className="text-3 fs-13">
-          没有读到分类目录。只有苹果CMS类型的站点支持分类浏览，可以先到「影视源」页测试一下站点。
+          沒有讀到分類目錄。只有蘋果CMS型別的站點支援分類瀏覽，可以先到「影視源」頁測試一下站點。
         </span>
       </div>
     )
@@ -413,7 +413,7 @@ function CategoryBar({
         >
           <span className="cat-name">{c.name}</span>
           <span className="cat-meta">
-            {bucketSites(c)} 个源 · {c.subs.length} 个子分类
+            {bucketSites(c)} 個源 · {c.subs.length} 個子分類
           </span>
         </button>
       ))}

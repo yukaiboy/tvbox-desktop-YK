@@ -6,33 +6,33 @@ import { formatClock } from '@/utils/format'
 import { captureFrames, planFrames, type FrameProgress } from '@/utils/frames'
 
 interface Props {
-  /** 这一集的资料，变化时由外面用 key 重建组件，所以这里不用自己清状态 */
+  /** 這一集的資料，變化時由外面用 key 重建元件，所以這裡不用自己清狀態 */
   input: AiSummaryInput
-  /** 设置页里填过 API Key 没有 */
+  /** 設定頁裡填過 API Key 沒有 */
   hasKey: boolean
-  /** 取当前播放器的 <video>。抽帧要用，拿不到就退化成只看资料 */
+  /** 取當前播放器的 <video>。抽幀要用，拿不到就退化成只看資料 */
   getVideo: () => HTMLVideoElement | null
 }
 
-/** 抽帧间隔。写死 20 秒：一集 45 分钟约 135 帧，再密就超接口单次张数上限了 */
+/** 抽幀間隔。寫死 20 秒：一集 45 分鐘約 135 幀，再密就超介面單次張數上限了 */
 const INTERVAL = 20
 const MAX_FRAMES = 120
-/** 一次请求最多带多少帧（主进程那边也有一个上限，这里先挡一道） */
+/** 一次請求最多帶多少幀（主程序那邊也有一個上限，這裡先擋一道） */
 const SEND_FRAMES = MAX_FRAMES
 
 type Phase = 'idle' | 'capture' | 'summarize'
 
 /**
- * 播放页视频地址下面的 AI 剧情总结。
+ * 播放頁影片地址下面的 AI 劇情總結。
  *
- * 两条路，都**点了才请求**（自动调会白花钱，用户也可能不想看）：
- * 1. 「看一遍再总结」：用 canvas 从正在播的 <video> 上按 20 秒抽一帧，
- *    把几十张画面连同剧集资料交给 deepseek-flash。它有多模态能力，
- *    所以写的是画面里实际发生的事，而不是拿剧名去猜。
- * 2. 「只看资料」：不抽帧，让模型依据自己的剧集知识和站点简介写。便宜、快，
- *    但对新剧或冷门剧基本是瞎猜。
+ * 兩條路，都**點了才請求**（自動調會白花錢，使用者也可能不想看）：
+ * 1. 「看一遍再總結」：用 canvas 從正在播的 <video> 上按 20 秒抽一幀，
+ *    把幾十張畫面連同劇集資料交給 deepseek-flash。它有多模態能力，
+ *    所以寫的是畫面裡實際發生的事，而不是拿劇名去猜。
+ * 2. 「只看資料」：不抽幀，讓模型依據自己的劇集知識和站點簡介寫。便宜、快，
+ *    但對新劇或冷門劇基本是瞎猜。
  *
- * API Key 不出主进程（services/ai.ts），这里只负责抽帧和交互。
+ * API Key 不出主程序（services/ai.ts），這裡只負責抽幀和互動。
  */
 export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
   const [phase, setPhase] = useState<Phase>('idle')
@@ -60,7 +60,7 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
     setFrames([])
   }
 
-  /** 只看资料：不抽帧，直接问 */
+  /** 只看資料：不抽幀，直接問 */
   const runText = async (): Promise<void> => {
     setMode('text')
     setResult(null)
@@ -76,11 +76,11 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
     }
   }
 
-  /** 看一遍：先抽帧，再把画面交给模型 */
+  /** 看一遍：先抽幀，再把畫面交給模型 */
   const runVisual = async (): Promise<void> => {
     const video = getVideo()
     if (!video) {
-      setError('播放器还没准备好。等画面出来再点，或者先点「只看资料」跳过着片。')
+      setError('播放器還沒準備好。等畫面出來再點，或者先點「只看資料」跳過著片。')
       return
     }
     setMode('visual')
@@ -134,10 +134,10 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
       <div className="ai-head">
         <div className="ai-head-text">
           <div className="ai-title">
-            <Icon name="sparkle" size={14} /> AI 剧情总结
+            <Icon name="sparkle" size={14} /> AI 劇情總結
           </div>
           <div className="ai-sub text-3 fs-12">
-            {input.epName} · 让 DeepSeek 看一遍这一集，点了才开始
+            {input.epName} · 讓 DeepSeek 看一遍這一集，點了才開始
           </div>
         </div>
 
@@ -153,7 +153,7 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
                 )
               }}
             >
-              <Icon name="link" size={12} /> {copied ? '已复制' : '复制'}
+              <Icon name="link" size={12} /> {copied ? '已複製' : '複製'}
             </button>
             <button
               type="button"
@@ -174,9 +174,9 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
               className="btn btn-sm"
               disabled={busy || !hasKey}
               onClick={() => void runText()}
-              title="不抽画面，只把剧集资料发给模型。快、便宜，但没有看片准"
+              title="不抽畫面，只把劇集資料發給模型。快、便宜，但沒有看片準"
             >
-              只看资料
+              只看資料
             </button>
             <button
               type="button"
@@ -185,7 +185,7 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
               onClick={() => void runVisual()}
             >
               {busy ? <span className="spin" /> : <Icon name="sparkle" size={13} />}
-              {phase === 'capture' ? '正在抽帧…' : phase === 'summarize' ? '正在看片…' : '看一遍再总结'}
+              {phase === 'capture' ? '正在抽幀…' : phase === 'summarize' ? '正在看片…' : '看一遍再總結'}
             </button>
           </div>
         )}
@@ -193,32 +193,32 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
 
       {!hasKey ? (
         <div className="ai-body ai-hint">
-          还没有配置 DeepSeek API Key，
-          <Link to="/settings">去「设置 → AI 总结」</Link> 填一下就能用了。
+          還沒有配置 DeepSeek API Key，
+          <Link to="/settings">去「設定 → AI 總結」</Link> 填一下就能用了。
         </div>
       ) : null}
 
       {!result && !busy && hasKey ? (
         <div className="ai-body ai-hint">
-          点「看一遍再总结」会先把这一集快速过一遍，每 {INTERVAL} 秒抓一张画面
-          {estimate ? `（约 ${estimate} 张）` : ''} 再交给 deepseek-flash。
+          點「看一遍再總結」會先把這一集快速過一遍，每 {INTERVAL} 秒抓一張畫面
+          {estimate ? `（約 ${estimate} 張）` : ''} 再交給 deepseek-flash。
           <br />
-          抓画面会把整集缓冲一遍，通常要 1 分钟左右；画面没有声音，所以带硬字幕的片读得准，
-          不带字幕的只能看出画面在演什么。
+          抓畫面會把整集緩衝一遍，通常要 1 分鐘左右；畫面沒有聲音，所以帶硬字幕的片讀得準，
+          不帶字幕的只能看出畫面在演什麼。
         </div>
       ) : null}
 
       {phase === 'capture' && progress ? (
         <div className="ai-body">
           <div className="ai-hint">
-            <span className="spin" /> 正在抽帧 {progress.done} / {progress.total} ·{' '}
+            <span className="spin" /> 正在抽幀 {progress.done} / {progress.total} ·{' '}
             {formatClock(progress.at)} · {percent}%
           </div>
           <div className="ai-bar">
             <div className="ai-bar-fill" style={{ width: `${percent}%` }} />
           </div>
           <div className="ai-foot text-3 fs-12">
-            抽帧是把整集拉一遍，不要在进度中间关页面
+            抽幀是把整集拉一遍，不要在進度中間關頁面
             <button
               type="button"
               className="btn btn-sm"
@@ -237,8 +237,8 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
         <div className="ai-body ai-hint">
           <span className="spin" />{' '}
           {mode === 'visual'
-            ? `正在让 DeepSeek 看这 ${frames.length || estimate} 张画面并写剧情…`
-            : '正在让 DeepSeek 写这一集的剧情，通常几秒就好…'}
+            ? `正在讓 DeepSeek 看這 ${frames.length || estimate} 張畫面並寫劇情…`
+            : '正在讓 DeepSeek 寫這一集的劇情，通常幾秒就好…'}
         </div>
       ) : null}
 
@@ -252,10 +252,10 @@ export function AiSummary({ input, hasKey, getVideo }: Props): JSX.Element {
         <>
           <div className="ai-body ai-text">{result.text}</div>
           <div className="ai-foot text-3 fs-12">
-            {result.model} · 耗时 {(result.ms / 1000).toFixed(1)}s
+            {result.model} · 耗時 {(result.ms / 1000).toFixed(1)}s
             {result.usage ? ` · ${result.usage.total} tokens` : ''}
-            {mode === 'visual' && frames.length ? ` · 看了 ${frames.length} 张画面` : ' · 只看资料'}·
-            <span className="ai-warn"> AI 生成，可能不准，仅供参考</span>
+            {mode === 'visual' && frames.length ? ` · 看了 ${frames.length} 張畫面` : ' · 只看資料'}·
+            <span className="ai-warn"> AI 生成，可能不準，僅供參考</span>
           </div>
         </>
       ) : null}

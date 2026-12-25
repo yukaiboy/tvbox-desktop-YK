@@ -13,7 +13,7 @@ export function TopBar(): JSX.Element {
   const [keyword, setKeyword] = useState('')
   const busy = Object.keys(syncing).length > 0
 
-  // 从搜索页返回时把关键词带回输入框
+  // 從搜尋頁返回時把關鍵詞帶回輸入框
   useEffect(() => {
     if (location.pathname === '/search') {
       const wd = new URLSearchParams(location.search).get('wd') ?? ''
@@ -35,7 +35,7 @@ export function TopBar(): JSX.Element {
         </span>
         <input
           value={keyword}
-          placeholder="搜索影片、剧集、动漫…（回车聚合全部站点）"
+          placeholder="搜尋影片、劇集、動漫…（回車聚合全部站點）"
           onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') submit()
@@ -50,12 +50,12 @@ export function TopBar(): JSX.Element {
         className="btn btn-ghost btn-sm"
         disabled={busy}
         onClick={() => void syncAll()}
-        title="重新拉取所有已启用的配置源"
+        title="重新拉取所有已啟用的配置源"
       >
         {busy ? <span className="spin" /> : <Icon name="refresh" size={14} />} 同步配置
       </button>
 
-      <span className="tag tag-outline mono" title={`用户数据目录：${info?.userData ?? ''}`}>
+      <span className="tag tag-outline mono" title={`使用者資料目錄：${info?.userData ?? ''}`}>
         v{info?.version ?? '0.1.0'}
       </span>
     </header>

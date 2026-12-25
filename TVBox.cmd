@@ -1,6 +1,6 @@
 @echo off
-rem 打开 TVBox（开发模式：vite dev + 热更新，跑的是 src 里的当前代码）。
-rem DSH「打开程序」插件面板里 TVBox.cmd 那一行的 ▶ 就是执行本文件；
-rem 终端里 Ctrl+C 结束，或直接关掉终端标签。
+rem 開啟 TVBox（開發模式：vite dev + 熱更新，跑的是 src 裡的當前程式碼）。
+rem DSH「開啟程式」外掛面板裡 TVBox.cmd 那一行的 ▶ 就是執行本檔案；
+rem 終端裡 Ctrl+C 結束，或直接關掉終端標籤。
 cd /d "%~dp0"
 call npm run dev %*

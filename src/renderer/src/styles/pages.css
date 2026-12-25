@@ -1,8 +1,8 @@
 /* ==========================================================================
-   页面级样式
+   頁面級樣式
    ========================================================================== */
 
-/* ---------- 启动画面 ---------- */
+/* ---------- 啟動畫面 ---------- */
 .boot {
   height: 100%;
   display: flex;
@@ -32,7 +32,7 @@
   color: var(--text-3);
 }
 
-/* ---------- 首次启动引导 ---------- */
+/* ---------- 首次啟動引導 ---------- */
 .first-run {
   max-width: 660px;
   margin: 6vh auto 0;
@@ -99,7 +99,7 @@
   flex-shrink: 0;
 }
 
-/* ---------- 提示条 ---------- */
+/* ---------- 提示條 ---------- */
 .toast-wrap {
   position: fixed;
   right: 20px;
@@ -169,7 +169,7 @@
   word-break: break-word;
 }
 
-/* ---------- 首页 ---------- */
+/* ---------- 首頁 ---------- */
 .hero {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -279,7 +279,7 @@
   line-height: 1.65;
 }
 
-/* ---------- 影视源页 ---------- */
+/* ---------- 影視源頁 ---------- */
 .site-name {
   display: flex;
   align-items: center;
@@ -349,13 +349,13 @@
   min-width: 62px;
 }
 
-/* ---------- 设置页 ---------- */
+/* ---------- 設定頁 ---------- */
 .settings-grid {
   display: grid;
   gap: var(--gap-l);
 }
 
-/* 设置页各小节自带外边距，首节不需要额外留白 */
+/* 設定頁各小節自帶外邊距，首節不需要額外留白 */
 .settings-grid > .section:first-child {
   margin-top: 0;
 }
@@ -388,7 +388,7 @@
   margin: var(--gap-l) 0;
 }
 
-/* 设置页的键值行 */
+/* 設定頁的鍵值行 */
 .kv {
   display: flex;
   align-items: baseline;
@@ -428,7 +428,7 @@
   user-select: text;
 }
 
-/* ---------- 规划中占位 ---------- */
+/* ---------- 規劃中佔位 ---------- */
 .plan-card {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-l);
@@ -494,7 +494,7 @@
   margin-top: 1px;
 }
 
-/* ---------- 区块内的小节 ---------- */
+/* ---------- 區塊內的小節 ---------- */
 .panel-body-pad {
   padding: var(--gap-l);
 }
@@ -503,7 +503,7 @@
   margin-top: var(--gap-l);
 }
 
-/* 分类目录：大类卡片 */
+/* 分類目錄：大類卡片 */
 .cat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
@@ -555,7 +555,7 @@
   margin-bottom: var(--gap-xl);
 }
 
-/* 选中大类之后出现的子分类条 */
+/* 選中大類之後出現的子分類條 */
 .sub-bar {
   margin-bottom: var(--gap-l);
   padding-top: var(--gap-s);
@@ -574,7 +574,7 @@
   gap: 8px;
 }
 
-/* 内置推荐订阅行 */
+/* 內建推薦訂閱行 */
 .preset-row {
   display: flex;
   align-items: center;
@@ -586,7 +586,7 @@
   border-top: 1px solid var(--border);
 }
 
-/* 没有 min-width:0 的话 flex 子项不会收缩，右侧的标签与按钮会被挤出面板 */
+/* 沒有 min-width:0 的話 flex 子項不會收縮，右側的標籤與按鈕會被擠出面板 */
 .preset-row > .grow {
   min-width: 0;
 }
@@ -617,10 +617,10 @@
 }
 
 /* ==========================================================================
-   M2：聚合搜索 / 详情 / 播放
+   M2：聚合搜尋 / 詳情 / 播放
    ========================================================================== */
 
-/* ---------- 海报墙 ---------- */
+/* ---------- 海報牆 ---------- */
 .poster-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--poster-min), 1fr));
@@ -718,7 +718,7 @@
   flex-wrap: wrap;
 }
 
-/* ---------- 搜索页脚注 ---------- */
+/* ---------- 搜尋頁尾註 ---------- */
 .failed-sites {
   margin-top: var(--gap-xl);
   border-top: 1px solid var(--border);
@@ -743,7 +743,7 @@
   margin-top: var(--gap-s);
 }
 
-/* ---------- 详情页 ---------- */
+/* ---------- 詳情頁 ---------- */
 .detail-head {
   display: flex;
   align-items: center;
@@ -772,7 +772,7 @@
   font-size: 13px;
 }
 
-/* 详情还没回来、但卡片上有片名和海报时，先把头部画出来（见 Detail.tsx 的 preview） */
+/* 詳情還沒回來、但卡片上有片名和海報時，先把頭部畫出來（見 Detail.tsx 的 preview） */
 .detail-pending {
   display: flex;
   align-items: center;
@@ -800,11 +800,11 @@
   background: none;
 }
 
-/* ---------- 首页内容位 ---------- */
+/* ---------- 首頁內容位 ---------- */
 
 /*
- * 横向滑动的一行内容。用 overflow-x: auto 而不是 flex-wrap：
- * 一行就是一个源的一批片子，换行会让首页变成一面墙。
+ * 橫向滑動的一行內容。用 overflow-x: auto 而不是 flex-wrap：
+ * 一行就是一個源的一批片子，換行會讓首頁變成一面牆。
  */
 .home-row {
   display: flex;
@@ -821,7 +821,7 @@
   scroll-snap-align: start;
 }
 
-/* 骨架屏：占位卡片要长得像 vod-card，不然内容到位时页面会跳一下 */
+/* 骨架屏：佔位卡片要長得像 vod-card，不然內容到位時頁面會跳一下 */
 .sk-poster {
   aspect-ratio: 2 / 3;
   border-radius: var(--radius-m);
@@ -958,7 +958,7 @@
   text-decoration: underline;
 }
 
-/* ---------- 选择片源 ---------- */
+/* ---------- 選擇片源 ---------- */
 .source-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
@@ -1028,8 +1028,8 @@
   font-weight: 400;
 }
 
-/* 副行允许换到第二行：别名（「该源片名：…」）是这个卡片唯一能区分同名影片的信息，
-   压成一行加省略号就白给。 */
+/* 副行允許換到第二行：別名（「該源片名：…」）是這個卡片唯一能區分同名影片的資訊，
+   壓成一行加省略號就白給。 */
 .source-sub {
   display: flex;
   flex-wrap: wrap;
@@ -1059,7 +1059,7 @@
   text-decoration: none;
 }
 
-/* ---------- 选集 ---------- */
+/* ---------- 選集 ---------- */
 .episode-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
@@ -1100,7 +1100,7 @@
   padding: 6px 8px;
 }
 
-/* ---------- 播放页 ---------- */
+/* ---------- 播放頁 ---------- */
 .player-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -1135,7 +1135,7 @@
   height: 100%;
 }
 
-/* 非直链线路正在换地址时盖在播放器上的一句话 */
+/* 非直連網址線路正在換地址時蓋在播放器上的一句話 */
 .player-stage-note {
   position: absolute;
   inset: 0;
@@ -1150,7 +1150,7 @@
   padding: 0 24px;
 }
 
-/* 地址是怎么来的：解析接口换的、还是本来就读得出来 */
+/* 地址是怎麼來的：解析介面換的、還是本來就讀得出來 */
 .player-note {
   display: flex;
   align-items: center;
@@ -1166,7 +1166,7 @@
   flex-wrap: wrap;
 }
 
-/* 播放地址：整块可点，点了丢给系统默认浏览器 */
+/* 播放地址：整塊可點，點了丟給系統預設瀏覽器 */
 .player-url {
   display: flex;
   align-items: center;
@@ -1296,7 +1296,7 @@
   overflow-y: auto;
 }
 
-/* ---------- 电视直播 ---------- */
+/* ---------- 電視直播 ---------- */
 
 .live-layout {
   display: grid;
@@ -1422,7 +1422,7 @@
   height: 100%;
 }
 
-/* 房间号频道现换地址时的占位（虎牙/抖音的地址带防盗链，只能点开时现换） */
+/* 房間號頻道現換地址時的佔位（虎牙/抖音的地址帶防盜鏈，只能點開時現換） */
 .live-stage-msg {
   display: flex;
   flex-direction: column;
@@ -1503,7 +1503,7 @@
   color: rgba(255, 255, 255, 0.75);
 }
 
-/* 线路体检：整组的汇总行 + 被判定不可用的频道 */
+/* 線路體檢：整組的彙總行 + 被判定不可用的頻道 */
 .live-channels-head {
   display: flex;
   align-items: center;
@@ -1526,7 +1526,7 @@
   color: rgba(255, 255, 255, 0.85);
 }
 
-/* 切线路的 chip 上的体检点 */
+/* 切線路的 chip 上的體檢點 */
 .chip-source .dot {
   margin-right: 4px;
 }
@@ -1540,7 +1540,7 @@
 }
 
 
-/* ---------- 继续观看 ---------- */
+/* ---------- 繼續觀看 ---------- */
 
 .continue-row {
   display: grid;
@@ -1605,7 +1605,7 @@
   color: var(--text-3);
 }
 
-/* 首页继续观看卡上的细进度条 */
+/* 首頁繼續觀看卡上的細進度條 */
 .continue-bar {
   height: 4px;
   margin-top: 6px;
@@ -1622,7 +1622,7 @@
   transition: width var(--dur) var(--ease);
 }
 
-/* ---------- 收藏与历史 ---------- */
+/* ---------- 收藏與歷史 ---------- */
 
 .library-history {
   display: flex;
@@ -1693,7 +1693,7 @@
   margin-top: 3px;
 }
 
-/* 只留一小段轨道，不做满宽的灰条 —— 满宽灰底配上 1% 的蓝点会被看成一条分隔线 */
+/* 只留一小段軌道，不做滿寬的灰條 —— 滿寬灰底配上 1% 的藍點會被看成一條分隔線 */
 .history-progress-track {
   flex: 0 0 auto;
   width: 132px;
@@ -1718,7 +1718,7 @@
   white-space: nowrap;
 }
 
-/* 同一部剧在多个源上看过：这一排是小号的源切换 */
+/* 同一部劇在多個源上看過：這一排是小號的源切換 */
 .history-sources {
   display: flex;
   align-items: center;
@@ -1740,7 +1740,7 @@
   gap: 6px;
 }
 
-/* ---------- AI 剧情总结（播放页） ---------- */
+/* ---------- AI 劇情總結（播放頁） ---------- */
 .ai-block {
   margin-top: var(--gap-s);
   border: 1px solid var(--border);
@@ -1805,7 +1805,7 @@
   color: var(--warn);
 }
 
-/* 抽帧进度条 */
+/* 抽幀進度條 */
 .ai-bar {
   margin-top: 8px;
   height: 6px;

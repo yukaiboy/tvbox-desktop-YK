@@ -1,10 +1,10 @@
 /**
- * 开发用：把一段 JS 表达式丢进正在运行的 dev 窗口里执行，打印返回值。
+ * 開發用：把一段 JS 表示式丟進正在執行的 dev 視窗裡執行，列印返回值。
  *
  * 用法： node scripts/eval.mjs "document.title"
  *        node scripts/eval.mjs --goto "#/sites" "document.querySelectorAll('.list-row').length"
  *
- * 前置：另一个终端跑着 npm run dev:debug
+ * 前置：另一個終端跑著 npm run dev:debug
  */
 const CDP = 'http://127.0.0.1:9222'
 const argv = process.argv.slice(2)
@@ -25,7 +25,7 @@ for (let i = 0; i < argv.length; i++) {
 const targets = await (await fetch(`${CDP}/json`)).json()
 const page = targets.find((t) => t.type === 'page' && /localhost:5173/.test(t.url)) ?? targets.find((t) => t.type === 'page')
 if (!page) {
-  console.error('调试端口里没有页面目标，请先 npm run dev:debug')
+  console.error('除錯埠裡沒有頁面目標，請先 npm run dev:debug')
   process.exit(1)
 }
 
@@ -60,9 +60,9 @@ const evalJs = async (expr) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// 窗口被遮挡 / 最小化时 document.visibilityState 是 hidden，rAF 与 IntersectionObserver
-// 都会被完全节流（一次回调都不发）。要验证滚动加载这类依赖渲染帧的逻辑，必须先
-// 把页面提到前台并强制「聚焦」，否则测出来的永远是「没反应」。
+// 視窗被遮擋 / 最小化時 document.visibilityState 是 hidden，rAF 與 IntersectionObserver
+// 都會被完全節流（一次回撥都不發）。要驗證滾動載入這類依賴渲染幀的邏輯，必須先
+// 把頁面提到前臺並強制「聚焦」，否則測出來的永遠是「沒反應」。
 if (toFront) {
   await send('Page.enable')
   await send('Page.bringToFront')
@@ -70,7 +70,7 @@ if (toFront) {
   try {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   } catch {
-    // 老版本 Chromium 没有这个域，忽略
+    // 老版本 Chromium 沒有這個域，忽略
   }
   await sleep(500)
 }
