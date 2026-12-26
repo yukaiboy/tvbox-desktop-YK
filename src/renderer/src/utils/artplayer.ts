@@ -17,6 +17,14 @@ import {
   type SubtitleState
 } from '@/utils/subtitleEngine'
 import { createSubtitlePanel, type SubtitlePanelHandle } from '@/utils/subtitlePanel'
+import {
+  attachAudioEnhancer,
+  getAudioButtonLabel,
+  loadAudioState,
+  type AudioEnhancerController,
+  type AudioEnhancerState
+} from '@/utils/audioEnhancer'
+import { createAudioPanel, type AudioPanelHandle } from '@/utils/audioPanel'
 
 /**
  * Artplayer 的構造被播放頁（點播）和直播頁共用，所以抽到這裡。
@@ -215,11 +223,15 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     return { text: '字幕', active: false }
   }
   const initSubBtn = formatSubBtn(initialSubState)
+  const initialAudioState = loadAudioState(playerPrefs.volumeBoost)
+  const initAudioBtn = getAudioButtonLabel(initialAudioState)
   let upscaler: UpscalerController | null = null
   let upscalePanel: UpscalerPanelHandle | null = null
   let fpsPanel: FpsPanelHandle | null = null
   let subtitleEngine: SubtitleController | null = null
   let subtitlePanel: SubtitlePanelHandle | null = null
+  let audioEngine: AudioEnhancerController | null = null
+  let audioPanel: AudioPanelHandle | null = null
   let resPanelOpen = false
   let closeResPanel: () => void = () => undefined
   let toggleResPanel: () => void = () => undefined
@@ -240,34 +252,10 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     syncAudio.playbackRate = opts.live ? 1 : playerPrefs.playbackRate
   }
 
-  // 音量增益（Web Audio API GainNode + DynamicsCompressorNode 防爆音）
-  let audioCtx: AudioContext | null = null
-  let gainNode: GainNode | null = null
+  // 音量增益（整合至 Web Audio API 音效增強 DSP 引擎，內建防爆音 Limiter）
   const applyVolumeBoost = (boost: number): void => {
     savePlayerPrefs({ volumeBoost: boost })
-    if (boost <= 1) {
-      if (gainNode) gainNode.gain.value = 1
-      return
-    }
-    try {
-      if (!audioCtx) {
-        audioCtx = new AudioContext()
-        const targetMedia = syncAudio ?? art.video
-        const src = audioCtx.createMediaElementSource(targetMedia)
-        const comp = audioCtx.createDynamicsCompressor()
-        comp.threshold.value = -8
-        comp.knee.value = 12
-        comp.ratio.value = 6
-        gainNode = audioCtx.createGain()
-        src.connect(gainNode)
-        gainNode.connect(comp)
-        comp.connect(audioCtx.destination)
-      }
-      if (audioCtx.state === 'suspended') void audioCtx.resume()
-      if (gainNode) gainNode.gain.value = boost
-    } catch {
-      art.notice.show = '此影片源不支援音量增益放大'
-    }
+    audioEngine?.setVolumeBoost(boost)
   }
 
   // 畫面縮放／去黑邊（同步套用於 <video> 與 WebGL2 畫布，不影響字幕與控制列）
@@ -518,6 +506,16 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         click() {
           subtitlePanel?.toggle()
         }
+      },
+      {
+        name: 'audio-enhance',
+        position: 'right',
+        index: 18,
+        html: `<span data-tvbox-audio-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;${initAudioBtn.active ? 'color:#F59E0B;' : ''}">${initAudioBtn.text}</span>`,
+        tooltip: '劇院音效增強（含 Sony SRS-NS7 環繞與夜間平衡）',
+        click() {
+          audioPanel?.toggle()
+        }
       }
     ]
   })
@@ -584,7 +582,13 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
 
     // 自訂面板開啟期間持續刷新隱藏計時器，避免 ArtPlayer 提前將 controls.show 設為 false 而與 art-hover 脫鉤
     art.on('video:timeupdate', () => {
-      if (upscalePanel?.isOpen() || fpsPanel?.isOpen() || subtitlePanel?.isOpen() || resPanelOpen) {
+      if (
+        upscalePanel?.isOpen() ||
+        fpsPanel?.isOpen() ||
+        subtitlePanel?.isOpen() ||
+        audioPanel?.isOpen() ||
+        resPanelOpen
+      ) {
         const ctrl = art.controls as Artplayer['controls'] & { timer?: number }
         ctrl.timer = Date.now()
       }
@@ -597,6 +601,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         !upscalePanel?.isOpen() &&
         !fpsPanel?.isOpen() &&
         !subtitlePanel?.isOpen() &&
+        !audioPanel?.isOpen() &&
         !resPanelOpen &&
         document.activeElement?.tagName !== 'INPUT'
       ) {
@@ -746,6 +751,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         upscalePanel?.close()
         fpsPanel?.close()
         subtitlePanel?.close()
+        audioPanel?.close()
         resPanelOpen = true
         resPanel.style.display = 'flex'
         updateResolutionUi()
@@ -768,6 +774,28 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     art.on('video:resize', updateResolutionUi)
     art.on('video:canplay', updateResolutionUi)
     updateResolutionUi()
+
+    const syncAudioButton = (st: AudioEnhancerState): void => {
+      const audioBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-audio-btn]')
+      if (!audioBtn) return
+      const info = getAudioButtonLabel(st)
+      audioBtn.textContent = info.text
+      audioBtn.style.color = info.active ? '#F59E0B' : ''
+    }
+
+    audioEngine = attachAudioEnhancer({
+      media: syncAudio ?? art.video,
+      initialState: initialAudioState,
+      onStateChange: (next) => {
+        syncAudioButton(next)
+        audioPanel?.sync(next)
+        savePlayerPrefs({ volumeBoost: next.params.volumeBoost })
+      },
+      onError: (msg) => {
+        art.notice.show = msg
+      }
+    })
+    syncAudioButton(audioEngine.getState())
 
     const syncSubButton = (st: SubtitleState): void => {
       const subBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-sub-btn]')
@@ -968,12 +996,9 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     })
     art.template.$player.appendChild(speedBadge)
 
-    // 恢復並持久化音量、靜音、倍速與音量增益偏好（長按 3× 臨時快進不寫入記憶）
+    // 恢復並持久化音量、靜音、倍速偏好（長按 3× 臨時快進不寫入記憶；音量增益由 audioEngine 接管）
     if (!opts.live && playerPrefs.playbackRate !== 1) {
       art.playbackRate = playerPrefs.playbackRate
-    }
-    if (playerPrefs.volumeBoost > 1) {
-      applyVolumeBoost(playerPrefs.volumeBoost)
     }
     art.on('video:volumechange', () => {
       savePlayerPrefs({ volume: art.volume, muted: art.muted })
@@ -1052,6 +1077,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
           !upscalePanel?.isOpen() &&
           !fpsPanel?.isOpen() &&
           !subtitlePanel?.isOpen() &&
+          !audioPanel?.isOpen() &&
           !resPanelOpen &&
           art.fullscreen
         ) {
@@ -1151,9 +1177,15 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', onWindowBlur)
 
-    // 防螢幕休眠鎖：播放中阻止 Windows 自動關螢幕／休眠，暫停或結束立即釋放
-    art.on('video:play', () => void window.api?.window.setPreventSleep(true))
-    art.on('video:playing', () => void window.api?.window.setPreventSleep(true))
+    // 防螢幕休眠鎖：播放中阻止 Windows 自動關螢幕／休眠，暫停或結束立即釋放；同時確保 AudioContext 處於執行狀態
+    art.on('video:play', () => {
+      audioEngine?.resumeIfNeeded()
+      void window.api?.window.setPreventSleep(true)
+    })
+    art.on('video:playing', () => {
+      audioEngine?.resumeIfNeeded()
+      void window.api?.window.setPreventSleep(true)
+    })
     art.on('video:pause', () => void window.api?.window.setPreventSleep(false))
     art.on('video:ended', () => void window.api?.window.setPreventSleep(false))
 
@@ -1161,7 +1193,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     const onPlayerWheel = (e: WheelEvent): void => {
       const target = e.target as HTMLElement | null
       if (
-        target?.closest('.tvbox-up-panel, .tvbox-fps-panel, .tvbox-sub-panel, .tvbox-res-panel, .art-settings, .art-contextmenus')
+        target?.closest('.tvbox-up-panel, .tvbox-fps-panel, .tvbox-sub-panel, .tvbox-audio-panel, .tvbox-res-panel, .art-settings, .art-contextmenus')
       ) {
         return
       }
@@ -1195,6 +1227,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         fpsPanel?.close()
         subtitlePanel?.close()
+        audioPanel?.close()
         closeResPanel()
       },
       resumeControlAutoHide
@@ -1206,6 +1239,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         upscalePanel?.close()
         subtitlePanel?.close()
+        audioPanel?.close()
         closeResPanel()
       },
       resumeControlAutoHide
@@ -1217,6 +1251,19 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         upscalePanel?.close()
         fpsPanel?.close()
+        audioPanel?.close()
+        closeResPanel()
+      },
+      resumeControlAutoHide
+    )
+    audioPanel = createAudioPanel(
+      art.template.$player,
+      () => audioEngine,
+      audioEngine.getState(),
+      () => {
+        upscalePanel?.close()
+        fpsPanel?.close()
+        subtitlePanel?.close()
         closeResPanel()
       },
       resumeControlAutoHide
@@ -1230,11 +1277,10 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       syncAudio.src = ''
       syncAudio = null
     }
-    if (audioCtx) {
-      void audioCtx.close().catch(() => undefined)
-      audioCtx = null
-      gainNode = null
-    }
+    audioPanel?.destroy()
+    audioPanel = null
+    audioEngine?.destroy()
+    audioEngine = null
     upscalePanel?.destroy()
     upscalePanel = null
     fpsPanel?.destroy()
