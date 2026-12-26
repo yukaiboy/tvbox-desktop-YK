@@ -856,11 +856,11 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       if (!art.video.paused) syncAudioPlay()
     }
 
-    // 影片左上角低調片名與集數標籤（與右上角 FPS 徽章同款極簡深色風格，不加 backdrop-filter 免干擾 RTX VSR）
+    // 影片左上角低調片名與集數標籤（霧灰主次層次，不加 backdrop-filter 免干擾 RTX VSR）
     let titleBadge: HTMLDivElement | null = null
     if (opts.title && opts.title.trim()) {
+      const rawTitle = opts.title.trim()
       titleBadge = document.createElement('div')
-      titleBadge.textContent = opts.title.trim()
       Object.assign(titleBadge.style, {
         position: 'absolute',
         top: '10px',
@@ -869,19 +869,82 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         maxWidth: '48%',
         padding: '3px 9px',
         borderRadius: '999px',
-        background: 'rgba(10, 12, 16, 0.56)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        color: 'rgba(226, 232, 240, 0.86)',
+        background: 'rgba(10, 12, 16, 0.36)',
+        border: '1px solid rgba(255, 255, 255, 0.07)',
+        color: 'rgba(226, 232, 240, 0.56)',
         fontSize: '11px',
         fontWeight: '500',
         letterSpacing: '0.02em',
         lineHeight: '1.35',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
+        display: 'flex',
+        alignItems: 'center',
         whiteSpace: 'nowrap',
         pointerEvents: 'none',
         userSelect: 'none'
       })
+
+      const sepIdx = rawTitle.lastIndexOf(' · ')
+      if (sepIdx > 0) {
+        const mainText = rawTitle.slice(0, sepIdx)
+        const subText = rawTitle.slice(sepIdx + 3)
+
+        const mainSpan = document.createElement('span')
+        mainSpan.textContent = mainText
+        Object.assign(mainSpan.style, {
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          color: 'rgba(226, 232, 240, 0.56)'
+        })
+        titleBadge.appendChild(mainSpan)
+
+        const dotSpan = document.createElement('span')
+        dotSpan.textContent = ' · '
+        Object.assign(dotSpan.style, {
+          flexShrink: '0',
+          whiteSpace: 'pre',
+          color: 'rgba(203, 213, 225, 0.36)'
+        })
+        titleBadge.appendChild(dotSpan)
+
+        const slashIdx = subText.indexOf(' / ')
+        if (slashIdx > 0) {
+          const curSpan = document.createElement('span')
+          curSpan.textContent = subText.slice(0, slashIdx)
+          Object.assign(curSpan.style, {
+            flexShrink: '0',
+            color: 'rgba(226, 232, 240, 0.50)'
+          })
+          titleBadge.appendChild(curSpan)
+
+          const totalSpan = document.createElement('span')
+          totalSpan.textContent = subText.slice(slashIdx)
+          Object.assign(totalSpan.style, {
+            flexShrink: '0',
+            whiteSpace: 'pre',
+            color: 'rgba(203, 213, 225, 0.38)'
+          })
+          titleBadge.appendChild(totalSpan)
+        } else {
+          const subSpan = document.createElement('span')
+          subSpan.textContent = subText
+          Object.assign(subSpan.style, {
+            flexShrink: '0',
+            color: 'rgba(203, 213, 225, 0.44)'
+          })
+          titleBadge.appendChild(subSpan)
+        }
+      } else {
+        const mainSpan = document.createElement('span')
+        mainSpan.textContent = rawTitle
+        Object.assign(mainSpan.style, {
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap'
+        })
+        titleBadge.appendChild(mainSpan)
+      }
+
       art.template.$player.appendChild(titleBadge)
     }
 

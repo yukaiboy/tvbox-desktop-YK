@@ -220,9 +220,9 @@ export function Player(): JSX.Element {
           const numMatch =
             trimmed.match(/^0*(\d+)$/) ?? trimmed.match(/^(?:第|EP|E)\s*0*(\d+)\s*[集話话期]?$/i)
           const curNum = numMatch ? Number(numMatch[1]) : epIndex + 1
-          epTag = `${curNum}/${totalEps}`
+          epTag = `第${curNum}集 / 共${totalEps}集`
         } else {
-          epTag = episode.name?.trim() || `${epIndex + 1}/${Math.max(totalEps, 1)}`
+          epTag = episode.name?.trim() || '第1集'
         }
         const overlayTitle = detail ? `${detail.vod_name} · ${epTag}` : epTag
         art = createArt(el, { url: playUrl, title: overlayTitle, referer, accent: settings?.accent })
