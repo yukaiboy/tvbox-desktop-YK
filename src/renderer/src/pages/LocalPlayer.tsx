@@ -127,10 +127,10 @@ export function LocalPlayer(): JSX.Element {
       ) {
         return
       }
-      if ((e.key === 'n' || e.key === 'N') && hasNext) {
+      if ((e.key === 'n' || e.key === 'N' || e.code === 'KeyN') && hasNext) {
         e.preventDefault()
         void openVideoItem(playlist[currentIdx + 1], false, true)
-      } else if ((e.key === 'p' || e.key === 'P') && hasPrev) {
+      } else if ((e.key === 'p' || e.key === 'P' || e.code === 'KeyP') && hasPrev) {
         e.preventDefault()
         void openVideoItem(playlist[currentIdx - 1], false, true)
       }

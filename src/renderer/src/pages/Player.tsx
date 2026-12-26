@@ -479,7 +479,7 @@ export function Player(): JSX.Element {
     }
   }, [detail, episode, site?.name, line?.name, epIndex, totalEps, goToEpisode])
 
-  // 鍵盤快捷鍵：N 下一集 / P 上一集
+  // 鍵盤快捷鍵：N 下一集 / P 上一集（同時比對 e.code 相容中文輸入法）
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.altKey || e.metaKey) return
@@ -493,10 +493,10 @@ export function Player(): JSX.Element {
       ) {
         return
       }
-      if ((e.key === 'n' || e.key === 'N') && epIndex < totalEps - 1) {
+      if ((e.key === 'n' || e.key === 'N' || e.code === 'KeyN') && epIndex < totalEps - 1) {
         e.preventDefault()
         goToEpisode(epIndex + 1, true)
-      } else if ((e.key === 'p' || e.key === 'P') && epIndex > 0) {
+      } else if ((e.key === 'p' || e.key === 'P' || e.code === 'KeyP') && epIndex > 0) {
         e.preventDefault()
         goToEpisode(epIndex - 1, true)
       }

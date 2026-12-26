@@ -57,7 +57,7 @@ export function TopBar(): JSX.Element {
     }
   }, [location])
 
-  // 全局快捷鍵：Ctrl+K 或 / 快速聚焦搜尋框
+  // 全局快捷鍵：Ctrl+K 或 / 快速聚焦搜尋框、? 開啟快捷鍵一覽、F9 老闆鍵（同時比對 e.code 相容中文輸入法）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       const target = e.target
@@ -68,26 +68,31 @@ export function TopBar(): JSX.Element {
           target.tagName === 'SELECT' ||
           target.isContentEditable)
 
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
         e.preventDefault()
         inputRef.current?.focus()
         inputRef.current?.select()
         setDropOpen(true)
         return
       }
-      if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === '/') {
-        e.preventDefault()
-        inputRef.current?.focus()
-        inputRef.current?.select()
-        setDropOpen(true)
-        return
-      }
-      if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === '?') {
+      if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '?' || e.key === '？' || (e.code === 'Slash' && e.shiftKey))) {
         e.preventDefault()
         setHelpOpen((v) => !v)
         return
       }
-      if (e.key === 'Escape') {
+      if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === '/' || e.code === 'Slash')) {
+        e.preventDefault()
+        inputRef.current?.focus()
+        inputRef.current?.select()
+        setDropOpen(true)
+        return
+      }
+      if (e.key === 'F9' || e.code === 'F9') {
+        e.preventDefault()
+        void window.api.window.minimize()
+        return
+      }
+      if (e.key === 'Escape' || e.code === 'Escape') {
         setHelpOpen(false)
       }
     }

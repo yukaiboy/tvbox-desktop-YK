@@ -392,7 +392,8 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     fullscreen: true,
     fullscreenWeb: true,
     setting: true,
-    hotkey: true,
+    // 關閉 ArtPlayer 內建 hotkey，改由下方自訂全局監聽器統一接管（支援 F 全螢幕、中文輸入法、不掉焦點、短按/長按 → 不衝突）
+    hotkey: false,
     playbackRate: !opts.live,
     aspectRatio: true,
     miniProgressBar: true,
@@ -891,6 +892,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
 
     let holdTimer: number | null = null
     let prevRate = 1
+    let rightKeyDown = false
 
     const isTypingTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof HTMLElement)) return false
@@ -898,61 +900,132 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
     }
 
-    // 播放器就緒／換集重建後自動設為有焦點，確保按 N/P 換集或自動連播後不需滑鼠點擊就能直接用 → / ← / Space 快轉暫停
-    const ensureArtFocus = (): void => {
-      if (isTypingTarget(document.activeElement)) return
-      const internal = art as Artplayer & { isFocus?: boolean }
-      internal.isFocus = true
+    const blurFocusedButton = (): void => {
+      const ae = document.activeElement
+      if (ae instanceof HTMLButtonElement || ae instanceof HTMLAnchorElement) {
+        ae.blur()
+      }
     }
-    ensureArtFocus()
-    art.on('video:canplay', ensureArtFocus)
-    art.on('video:play', ensureArtFocus)
+
+    const adjustVolumeBy = (delta: number): void => {
+      const nextVol = Math.min(1, Math.max(0, Math.round((art.volume + delta) * 100) / 100))
+      if (art.muted && nextVol > 0) art.muted = false
+      art.volume = nextVol
+      art.notice.show = `音量：${Math.round(nextVol * 100)}%`
+    }
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey) return
-      ensureArtFocus()
-      if (e.altKey && (e.key === 's' || e.key === 'S')) {
+      const code = e.code
+      const key = e.key
+
+      // Alt + S：開啟本機截圖資料夾
+      if (e.altKey && (key === 's' || key === 'S' || code === 'KeyS')) {
         e.preventDefault()
         void window.api.openScreenshotsDir()
         return
       }
       if (e.altKey) return
-      if (e.key === 's' || e.key === 'S') {
-        e.preventDefault()
-        void takeScreenshotNow()
-        return
-      }
-      if (e.key === 'F9') {
+
+      // F9：老闆鍵（瞬間暫停、靜音並最小化視窗）
+      if (key === 'F9' || code === 'F9') {
         e.preventDefault()
         art.pause()
         art.muted = true
         void window.api.window.minimize()
         return
       }
-      if (e.key === 'h' || e.key === 'H') {
+
+      // Space：播放／暫停（先清除按鈕焦點避免誤觸其他按鈕）
+      if (code === 'Space' || key === ' ') {
         e.preventDefault()
-        hideControlsNow()
+        e.stopPropagation()
+        blurFocusedButton()
+        art.toggle()
         return
       }
-      if (!opts.live && e.key === 'ArrowRight') {
-        if (holdingFast) {
+
+      // F：進入／退出全螢幕
+      if (key === 'f' || key === 'F' || code === 'KeyF') {
+        e.preventDefault()
+        art.fullscreen = !art.fullscreen
+        return
+      }
+
+      // Esc：退出全螢幕（若浮動面板開啟則交由各面板先關閉）
+      if (key === 'Escape' || code === 'Escape') {
+        if (
+          !upscalePanel?.isOpen() &&
+          !fpsPanel?.isOpen() &&
+          !subtitlePanel?.isOpen() &&
+          !resPanelOpen &&
+          art.fullscreen
+        ) {
           e.preventDefault()
-          e.stopImmediatePropagation()
-          return
+          art.fullscreen = false
         }
-        if (holdTimer === null) {
-          holdTimer = window.setTimeout(() => {
-            holdTimer = null
-            holdingFast = true
-            prevRate = art.playbackRate || 1
-            art.playbackRate = 3
-            speedBadge.style.display = 'block'
-          }, 260)
+        return
+      }
+
+      // S：一鍵高清截圖
+      if (key === 's' || key === 'S' || code === 'KeyS') {
+        e.preventDefault()
+        void takeScreenshotNow()
+        return
+      }
+
+      // H：隱藏／顯示播放控制列與游標
+      if (key === 'h' || key === 'H' || code === 'KeyH') {
+        e.preventDefault()
+        if (art.controls.show) {
+          hideControlsNow()
+        } else {
+          suppressAutoShowUntil = 0
+          art.controls.show = true
+          art.template.$player.classList.remove('art-hide-cursor')
         }
+        return
+      }
+
+      // ↑ / ↓：微調音量 ±5%
+      if (key === 'ArrowUp' || code === 'ArrowUp') {
+        e.preventDefault()
+        adjustVolumeBy(0.05)
+        return
+      }
+      if (key === 'ArrowDown' || code === 'ArrowDown') {
+        e.preventDefault()
+        adjustVolumeBy(-0.05)
+        return
+      }
+
+      // ←：快退 5 秒
+      if (!opts.live && (key === 'ArrowLeft' || code === 'ArrowLeft')) {
+        e.preventDefault()
+        const target = Math.max(0, art.currentTime - 5)
+        art.currentTime = target
+        art.notice.show = '快退 5 秒'
+        return
+      }
+
+      // →：短按快進 5 秒；長按（>= 260ms）臨時 3× 倍速快進，放開恢復原速
+      if (!opts.live && (key === 'ArrowRight' || code === 'ArrowRight')) {
+        e.preventDefault()
+        if (e.repeat || rightKeyDown) return
+        rightKeyDown = true
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null
+          holdingFast = true
+          prevRate = art.playbackRate || 1
+          art.playbackRate = 3
+          speedBadge.style.display = 'block'
+        }, 260)
       }
     }
 
-    const releaseFastForward = (): void => {
+    const releaseFastForward = (fromKeyUp = false): void => {
+      const wasShortPress = fromKeyUp && rightKeyDown && !holdingFast && holdTimer !== null
+      rightKeyDown = false
       if (holdTimer !== null) {
         window.clearTimeout(holdTimer)
         holdTimer = null
@@ -961,16 +1034,22 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         holdingFast = false
         art.playbackRate = prevRate || 1
         speedBadge.style.display = 'none'
+      } else if (wasShortPress && !opts.live) {
+        const dur = Number.isFinite(art.duration) && art.duration > 0 ? art.duration : Infinity
+        art.currentTime = Math.min(dur, art.currentTime + 5)
+        art.notice.show = '快進 5 秒'
       }
     }
 
     const onKeyUp = (e: KeyboardEvent): void => {
-      if (e.key === 'ArrowRight') releaseFastForward()
+      if (e.key === 'ArrowRight' || e.code === 'ArrowRight') releaseFastForward(true)
     }
+
+    const onWindowBlur = (): void => releaseFastForward(false)
 
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
-    window.addEventListener('blur', releaseFastForward)
+    window.addEventListener('blur', onWindowBlur)
 
     // 防螢幕休眠鎖：播放中阻止 Windows 自動關螢幕／休眠，暫停或結束立即釋放
     art.on('video:play', () => void window.api?.window.setPreventSleep(true))
@@ -998,10 +1077,10 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     art.on('destroy', () => {
       void window.api?.window.setPreventSleep(false)
       art.template.$player.removeEventListener('wheel', onPlayerWheel)
-      releaseFastForward()
+      releaseFastForward(false)
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
-      window.removeEventListener('blur', releaseFastForward)
+      window.removeEventListener('blur', onWindowBlur)
       document.removeEventListener('click', onResDocClick)
       document.removeEventListener('keydown', onResEsc)
       resPanel.remove()
