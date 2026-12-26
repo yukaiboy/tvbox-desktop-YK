@@ -213,7 +213,13 @@ export function Player(): JSX.Element {
       setResolvedUrl(url)
       const startWithUrl = (playUrl: string): void => {
         if (!alive) return
-        art = createArt(el, { url: playUrl, referer, accent: settings?.accent })
+        const epTag = episode.name
+          ? /^\d+$/.test(episode.name.trim())
+            ? `第${episode.name.trim()}集`
+            : episode.name.trim()
+          : `第${epIndex + 1}集`
+        const overlayTitle = detail ? `${detail.vod_name} · ${epTag}` : epTag
+        art = createArt(el, { url: playUrl, title: overlayTitle, referer, accent: settings?.accent })
         artRef.current = art
         art.on('video:error', () => {
           setError('影片載入失敗，可能是地址已失效、需要 Referer，或者需要解析介面。')

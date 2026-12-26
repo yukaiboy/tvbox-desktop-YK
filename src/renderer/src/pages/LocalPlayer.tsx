@@ -145,6 +145,7 @@ export function LocalPlayer(): JSX.Element {
     el.innerHTML = ''
     const art = createArt(el, {
       url: current.url,
+      title: current.name,
       accent: settings?.accent
     })
     artRef.current = art

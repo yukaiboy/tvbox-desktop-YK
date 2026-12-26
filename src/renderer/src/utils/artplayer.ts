@@ -116,6 +116,8 @@ export interface ArtQualityOption {
 
 export interface ArtOptions {
   url: string
+  /** 影片左上角顯示的片名與集數（例如「光陰之外 · 第05集」） */
+  title?: string
   /** 獨立音訊軌（供 YouTube 1080p / 1440p / 4K DASH 雙軌同步播放） */
   audioUrl?: string
   /** 預設載入的外掛／官方字幕（WebVTT / SRT / ASS 內容） */
@@ -854,6 +856,35 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       if (!art.video.paused) syncAudioPlay()
     }
 
+    // 影片左上角低調片名與集數標籤（與右上角 FPS 徽章同款極簡深色風格，不加 backdrop-filter 免干擾 RTX VSR）
+    let titleBadge: HTMLDivElement | null = null
+    if (opts.title && opts.title.trim()) {
+      titleBadge = document.createElement('div')
+      titleBadge.textContent = opts.title.trim()
+      Object.assign(titleBadge.style, {
+        position: 'absolute',
+        top: '10px',
+        left: '12px',
+        zIndex: '30',
+        maxWidth: '48%',
+        padding: '3px 9px',
+        borderRadius: '999px',
+        background: 'rgba(10, 12, 16, 0.56)',
+        border: '1px solid rgba(255, 255, 255, 0.12)',
+        color: 'rgba(226, 232, 240, 0.86)',
+        fontSize: '11px',
+        fontWeight: '500',
+        letterSpacing: '0.02em',
+        lineHeight: '1.35',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        pointerEvents: 'none',
+        userSelect: 'none'
+      })
+      art.template.$player.appendChild(titleBadge)
+    }
+
     // 快捷鍵增強：H 一鍵隱藏控制列；長按右方向鍵（→）臨時 3× 快進，放開恢復原速
     const speedBadge = document.createElement('div')
     speedBadge.textContent = '3× 快進中'
@@ -999,18 +1030,24 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         return
       }
 
-      // ←：快退 5 秒
+      // ←：快退 5 秒；Shift + ←：快退 1 分鐘
       if (!opts.live && (key === 'ArrowLeft' || code === 'ArrowLeft')) {
         e.preventDefault()
-        const target = Math.max(0, art.currentTime - 5)
-        art.currentTime = target
-        art.notice.show = '快退 5 秒'
+        const step = e.shiftKey ? 60 : 5
+        art.currentTime = Math.max(0, art.currentTime - step)
+        art.notice.show = e.shiftKey ? '快退 1 分鐘' : '快退 5 秒'
         return
       }
 
-      // →：短按快進 5 秒；長按（>= 260ms）臨時 3× 倍速快進，放開恢復原速
+      // Shift + →：快進 1 分鐘；單按 →：短按快進 5 秒、長按（>= 260ms）臨時 3× 倍速快進
       if (!opts.live && (key === 'ArrowRight' || code === 'ArrowRight')) {
         e.preventDefault()
+        if (e.shiftKey) {
+          const dur = Number.isFinite(art.duration) && art.duration > 0 ? art.duration : Infinity
+          art.currentTime = Math.min(dur, art.currentTime + 60)
+          art.notice.show = '快進 1 分鐘'
+          return
+        }
         if (e.repeat || rightKeyDown) return
         rightKeyDown = true
         holdTimer = window.setTimeout(() => {
@@ -1084,6 +1121,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       document.removeEventListener('click', onResDocClick)
       document.removeEventListener('keydown', onResEsc)
       resPanel.remove()
+      titleBadge?.remove()
       speedBadge.remove()
     })
 

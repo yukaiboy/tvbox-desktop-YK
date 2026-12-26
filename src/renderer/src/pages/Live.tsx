@@ -256,6 +256,7 @@ export function Live(): JSX.Element {
     el.innerHTML = ''
     const art = createArt(el, {
       url,
+      title: picked?.name,
       referer: resolved?.referer || undefined,
       accent: settings?.accent,
       live: true

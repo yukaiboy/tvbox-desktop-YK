@@ -224,6 +224,7 @@ export function YouTube(): JSX.Element {
 
     const art = createArt(host, {
       url: q.videoUrl,
+      title: resolved.title,
       audioUrl: q.audioUrl,
       poster: resolved.thumbnail || undefined,
       live: resolved.isLive,
