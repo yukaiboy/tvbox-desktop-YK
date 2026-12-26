@@ -43,6 +43,7 @@ import { clearLiveCache, loadLive } from './services/live'
 import { clearHealth, getHealth, probeLines } from './services/liveHealth'
 import { headersFor, resolveRoomUrl } from './services/streamResolve'
 import {
+  checkFavoritesUpdates,
   clearFavorites,
   clearHistory,
   getLibrary,
@@ -424,6 +425,9 @@ function registerIpc(): void {
   )
   ipcMain.handle(IPC.libraryRemoveHistory, (_e, key: string) => removeHistoryGroup(key))
   ipcMain.handle(IPC.libraryClearHistory, () => clearHistory())
+  ipcMain.handle(IPC.libraryCheckUpdates, (_e, force?: boolean) =>
+    checkFavoritesUpdates(getVodDetail, Boolean(force))
+  )
 
   ipcMain.handle(IPC.playerDetect, () => detectPlayers())
   ipcMain.handle(IPC.playerOpen, (_e, url: string, title: string) => openInPlayer(url, title))

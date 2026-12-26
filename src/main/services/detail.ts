@@ -8,7 +8,7 @@ import { cmsItemToVod } from './search'
 import { absolutize, extract, selectAll } from './htmlRules'
 import { getSettings } from './settings'
 import { getSite, resolveHeader } from './sites'
-import { syncLibraryPic } from './library'
+import { syncLibraryMeta } from './library'
 import { toTraditional } from './zhConvert'
 
 /**
@@ -158,11 +158,25 @@ async function detailHtml(site: Site, vodId: string): Promise<VodDetail> {
     throw new Error('詳情頁沒有解析出內容，規則可能已失效')
   }
 
+  // 網頁源（如 4kvm）自動由最多集數那條線路推算「更新至第N集」備註
+  let maxEps = 0
+  let lastEpName = ''
+  for (const l of lines) {
+    if (l.episodes.length > maxEps) {
+      maxEps = l.episodes.length
+      lastEpName = l.episodes[l.episodes.length - 1]?.name ?? ''
+    }
+  }
+  const autoRemarks =
+    maxEps > 1
+      ? `更新至${/^\d+$/.test(lastEpName) ? `第${lastEpName}集` : lastEpName || `第${maxEps}集`}`
+      : ''
+
   const placeholder: Vod = {
     vod_id: vodId,
     vod_name: toTraditional(name) || vodId,
     vod_pic: pic,
-    vod_remarks: '',
+    vod_remarks: autoRemarks,
     vod_year: '',
     vod_area: '',
     vod_actor: '',
@@ -187,8 +201,21 @@ export async function getVodDetail(siteKey: string, vodId: string): Promise<VodD
   else if (site.type === 1) detail = await detailHtml(site, vodId)
   else throw new Error(site.unsupported ?? '該型別暫不支援獲取詳情')
 
-  if (detail.vod_pic) {
-    await syncLibraryPic(siteKey, vodId, detail.vod_pic)
+  if (detail) {
+    let maxEps = 0
+    let lastEpName = ''
+    for (const l of detail.lines) {
+      if (l.episodes.length > maxEps) {
+        maxEps = l.episodes.length
+        lastEpName = l.episodes[l.episodes.length - 1]?.name ?? ''
+      }
+    }
+    await syncLibraryMeta(siteKey, vodId, {
+      pic: detail.vod_pic || undefined,
+      remarks: detail.vod_remarks || (maxEps > 1 ? `更新至第${maxEps}集` : undefined),
+      latestEpCount: maxEps > 0 ? maxEps : undefined,
+      latestEpName: lastEpName || undefined
+    })
   }
   return detail
 }

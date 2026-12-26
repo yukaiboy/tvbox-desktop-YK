@@ -227,6 +227,11 @@ export function YouTube(): JSX.Element {
       audioUrl: q.audioUrl,
       poster: resolved.thumbnail || undefined,
       live: resolved.isLive,
+      qualities: resolved.qualities.map((item, idx) => ({
+        label: item.label,
+        active: idx === qualityIdx,
+        onSelect: () => handleQualityChange(idx)
+      })),
       initialSubtitle:
         activeSub && initialSubContent
           ? { name: `YouTube · ${activeSub.label}`, content: initialSubContent }

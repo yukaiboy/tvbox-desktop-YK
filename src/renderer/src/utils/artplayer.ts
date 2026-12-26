@@ -108,17 +108,37 @@ function makeM3u8Loader(referer?: string) {
   }
 }
 
+export interface ArtQualityOption {
+  label: string
+  active?: boolean
+  onSelect: () => void
+}
+
 export interface ArtOptions {
   url: string
   /** 獨立音訊軌（供 YouTube 1080p / 1440p / 4K DASH 雙軌同步播放） */
   audioUrl?: string
   /** 預設載入的外掛／官方字幕（WebVTT / SRT / ASS 內容） */
   initialSubtitle?: { name: string; content: string }
+  /** 外部提供的多檔畫質切換清單（如 YouTube 4K / 2K / 1080p / 720p） */
+  qualities?: ArtQualityOption[]
   referer?: string
   accent?: string
   poster?: string
   /** 直播源通常沒有時長/倍速的意義 */
   live?: boolean
+}
+
+function formatResolutionTag(w: number, h: number): string {
+  if (!w || !h) return '--'
+  // 取短邊作為標準解析度高度，避免直式影片（如 1080×1920 Shorts）被誤判成 2K
+  const ref = Math.min(w, h)
+  if (ref >= 2100) return '4K'
+  if (ref >= 1400) return '2K'
+  if (ref >= 1040) return '1080p'
+  if (ref >= 700) return '720p'
+  if (ref >= 460) return '480p'
+  return `${ref}p`
 }
 
 export type TvboxArtplayer = Artplayer & {
@@ -198,6 +218,9 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
   let fpsPanel: FpsPanelHandle | null = null
   let subtitleEngine: SubtitleController | null = null
   let subtitlePanel: SubtitlePanelHandle | null = null
+  let resPanelOpen = false
+  let closeResPanel: () => void = () => undefined
+  let toggleResPanel: () => void = () => undefined
   let corsNotified = false
   let suppressAutoShowUntil = 0
   let hidingManually = false
@@ -339,6 +362,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     upscalePanel?.close()
     fpsPanel?.close()
     subtitlePanel?.close()
+    closeResPanel()
     hidingManually = false
     const internalArt = art as Artplayer & {
       isInput?: boolean
@@ -429,6 +453,17 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       }
     ],
     controls: [
+      {
+        name: 'resolution-info',
+        position: 'right',
+        index: 12,
+        html: `<span data-tvbox-res-btn="1" style="padding:0 6px;font-size:12px;font-weight:700;white-space:nowrap;letter-spacing:0.02em;opacity:0.9;">--</span>`,
+        tooltip: '目前影片解析度（點擊檢視／切換畫質）',
+        click(_item, event) {
+          event?.stopPropagation?.()
+          toggleResPanel()
+        }
+      },
       {
         name: 'hd-screenshot',
         position: 'right',
@@ -546,7 +581,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
 
     // 自訂面板開啟期間持續刷新隱藏計時器，避免 ArtPlayer 提前將 controls.show 設為 false 而與 art-hover 脫鉤
     art.on('video:timeupdate', () => {
-      if (upscalePanel?.isOpen() || fpsPanel?.isOpen() || subtitlePanel?.isOpen()) {
+      if (upscalePanel?.isOpen() || fpsPanel?.isOpen() || subtitlePanel?.isOpen() || resPanelOpen) {
         const ctrl = art.controls as Artplayer['controls'] & { timer?: number }
         ctrl.timer = Date.now()
       }
@@ -559,11 +594,177 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         !upscalePanel?.isOpen() &&
         !fpsPanel?.isOpen() &&
         !subtitlePanel?.isOpen() &&
+        !resPanelOpen &&
         document.activeElement?.tagName !== 'INPUT'
       ) {
         internalArt.isInput = false
       }
     })
+
+    // 解析度顯示按鈕與浮動切換選單（支援 YouTube 多檔、HLS 多碼率與單檔資訊顯示）
+    const resPanel = document.createElement('div')
+    resPanel.className = 'tvbox-res-panel'
+    Object.assign(resPanel.style, {
+      position: 'absolute',
+      right: '12px',
+      bottom: '52px',
+      width: '216px',
+      maxHeight: 'calc(100% - 80px)',
+      overflowY: 'auto',
+      zIndex: '60',
+      borderRadius: '12px',
+      background: 'rgba(15, 23, 42, 0.92)',
+      backdropFilter: 'blur(16px)',
+      border: '1px solid rgba(255, 255, 255, 0.14)',
+      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.48)',
+      color: '#f8fafc',
+      fontSize: '12px',
+      padding: '10px',
+      display: 'none',
+      flexDirection: 'column',
+      gap: '6px',
+      userSelect: 'none'
+    })
+    resPanel.addEventListener('click', (e) => e.stopPropagation())
+    resPanel.addEventListener('dblclick', (e) => e.stopPropagation())
+    resPanel.addEventListener('pointerdown', (e) => e.stopPropagation())
+    art.template.$player.appendChild(resPanel)
+
+    const updateResolutionUi = (): void => {
+      const vw = art.video.videoWidth
+      const vh = art.video.videoHeight
+      const tag = formatResolutionTag(vw, vh)
+      const resBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-res-btn]')
+      if (resBtn) {
+        resBtn.textContent = tag
+        resBtn.style.color = tag === '4K' ? '#FBBF24' : tag === '2K' ? '#60A5FA' : ''
+        const btnWrap = resBtn.closest<HTMLElement>('.art-control')
+        if (btnWrap) {
+          btnWrap.setAttribute(
+            'aria-label',
+            vw && vh ? `目前解析度：${vw}×${vh}（點擊檢視／切換）` : '目前影片解析度'
+          )
+        }
+      }
+
+      if (!resPanelOpen) return
+      resPanel.innerHTML = ''
+
+      const head = document.createElement('div')
+      head.style.display = 'flex'
+      head.style.justifyContent = 'space-between'
+      head.style.alignItems = 'center'
+      head.style.paddingBottom = '6px'
+      head.style.borderBottom = '1px solid rgba(255,255,255,0.1)'
+      head.innerHTML = `<span style="font-weight:700;font-size:12.5px;">串流解析度</span><span style="font-size:11px;color:#93c5fd;font-variant-numeric:tabular-nums;">${
+        vw && vh ? `${vw}×${vh}` : '偵測中…'
+      }</span>`
+      resPanel.appendChild(head)
+
+      const makeItem = (label: string, active: boolean, onClick: () => void): HTMLButtonElement => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.textContent = label
+        Object.assign(b.style, {
+          width: '100%',
+          textAlign: 'left',
+          padding: '6px 9px',
+          borderRadius: '7px',
+          border: active ? '1px solid #60a5fa' : '1px solid rgba(255,255,255,0.08)',
+          background: active ? 'rgba(37, 99, 235, 0.34)' : 'rgba(255,255,255,0.05)',
+          color: active ? '#fff' : '#e2e8f0',
+          fontSize: '12px',
+          fontWeight: active ? '700' : '500',
+          cursor: 'pointer'
+        })
+        b.addEventListener('click', () => {
+          onClick()
+          closeResPanel()
+        })
+        return b
+      }
+
+      // 1) 外部多檔畫質（例如 YouTube 4K / 2K / 1080p / 720p）
+      if (opts.qualities && opts.qualities.length > 0) {
+        for (const q of opts.qualities) {
+          resPanel.appendChild(makeItem(q.label, Boolean(q.active), q.onSelect))
+        }
+        return
+      }
+
+      // 2) HLS 多碼率 Master Playlist
+      const hlsInst = (art as Artplayer & { hls?: Hls }).hls
+      if (hlsInst && hlsInst.levels && hlsInst.levels.length >= 2) {
+        const isAuto = hlsInst.autoLevelEnabled
+        resPanel.appendChild(
+          makeItem('自動（最高畫質）', isAuto, () => {
+            hlsInst.currentLevel = -1
+            art.notice.show = '畫質已切換為：自動'
+          })
+        )
+        const sorted = hlsInst.levels
+          .map((lv, idx) => ({ lv, idx }))
+          .sort((a, b) => (b.lv.height || 0) - (a.lv.height || 0) || (b.lv.bitrate || 0) - (a.lv.bitrate || 0))
+        for (const { lv, idx } of sorted) {
+          const mbps = lv.bitrate ? ` · ${(lv.bitrate / 1_000_000).toFixed(1)}M` : ''
+          const lbl = lv.height ? `${lv.height}p${mbps}` : `檔位 ${idx + 1}${mbps}`
+          const active = !isAuto && hlsInst.currentLevel === idx
+          resPanel.appendChild(
+            makeItem(lbl, active, () => {
+              hlsInst.currentLevel = idx
+              art.notice.show = `畫質已切換為：${lbl}`
+            })
+          )
+        }
+        return
+      }
+
+      // 3) 單檔片源精簡資訊
+      const info = document.createElement('div')
+      info.style.fontSize = '11.5px'
+      info.style.color = '#94a3b8'
+      info.style.lineHeight = '1.5'
+      info.style.padding = '4px 2px'
+      const streamKind = hls ? 'HLS (.m3u8)' : '直連串流'
+      info.innerHTML = `格式：${streamKind}<br/>目前片源僅提供單一解析度（${tag === '--' ? '載入中' : tag}），如需其他清晰度可於右側切換其他線路或片源。`
+      resPanel.appendChild(info)
+    }
+
+    closeResPanel = (): void => {
+      if (!resPanelOpen) return
+      resPanelOpen = false
+      resPanel.style.display = 'none'
+      resumeControlAutoHide()
+    }
+    toggleResPanel = (): void => {
+      if (resPanelOpen) {
+        closeResPanel()
+      } else {
+        upscalePanel?.close()
+        fpsPanel?.close()
+        subtitlePanel?.close()
+        resPanelOpen = true
+        resPanel.style.display = 'flex'
+        updateResolutionUi()
+      }
+    }
+
+    const onResDocClick = (e: MouseEvent): void => {
+      if (!resPanelOpen) return
+      const t = e.target as HTMLElement | null
+      if (t && (resPanel.contains(t) || t.closest('[data-tvbox-res-btn]'))) return
+      closeResPanel()
+    }
+    const onResEsc = (e: KeyboardEvent): void => {
+      if (resPanelOpen && e.key === 'Escape') closeResPanel()
+    }
+    document.addEventListener('click', onResDocClick)
+    document.addEventListener('keydown', onResEsc)
+
+    art.on('video:loadedmetadata', updateResolutionUi)
+    art.on('video:resize', updateResolutionUi)
+    art.on('video:canplay', updateResolutionUi)
+    updateResolutionUi()
 
     const syncSubButton = (st: SubtitleState): void => {
       const subBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-sub-btn]')
@@ -781,7 +982,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
     const onPlayerWheel = (e: WheelEvent): void => {
       const target = e.target as HTMLElement | null
       if (
-        target?.closest('.tvbox-up-panel, .tvbox-fps-panel, .tvbox-sub-panel, .art-settings, .art-contextmenus')
+        target?.closest('.tvbox-up-panel, .tvbox-fps-panel, .tvbox-sub-panel, .tvbox-res-panel, .art-settings, .art-contextmenus')
       ) {
         return
       }
@@ -801,6 +1002,9 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('blur', releaseFastForward)
+      document.removeEventListener('click', onResDocClick)
+      document.removeEventListener('keydown', onResEsc)
+      resPanel.remove()
       speedBadge.remove()
     })
 
@@ -811,6 +1015,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         fpsPanel?.close()
         subtitlePanel?.close()
+        closeResPanel()
       },
       resumeControlAutoHide
     )
@@ -821,6 +1026,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         upscalePanel?.close()
         subtitlePanel?.close()
+        closeResPanel()
       },
       resumeControlAutoHide
     )
@@ -831,6 +1037,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       () => {
         upscalePanel?.close()
         fpsPanel?.close()
+        closeResPanel()
       },
       resumeControlAutoHide
     )

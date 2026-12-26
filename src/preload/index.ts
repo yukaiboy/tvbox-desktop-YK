@@ -152,7 +152,9 @@ const api = {
       ipcRenderer.invoke(IPC.libraryRecord, input),
     /** key 是歸一化片名（HistoryGroup.key），會刪掉這部片在所有源上的記錄 */
     removeHistory: (key: string): Promise<void> => ipcRenderer.invoke(IPC.libraryRemoveHistory, key),
-    clearHistory: (): Promise<void> => ipcRenderer.invoke(IPC.libraryClearHistory)
+    clearHistory: (): Promise<void> => ipcRenderer.invoke(IPC.libraryClearHistory),
+    checkUpdates: (force = false): Promise<LibrarySnapshot> =>
+      ipcRenderer.invoke(IPC.libraryCheckUpdates, force)
   },
 
   player: {

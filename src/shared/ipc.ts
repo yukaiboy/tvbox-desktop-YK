@@ -57,6 +57,7 @@ export const IPC = {
   libraryRecord: 'library:record',
   libraryRemoveHistory: 'library:remove-history-group',
   libraryClearHistory: 'library:clear-history',
+  libraryCheckUpdates: 'library:check-updates',
 
   playerDetect: 'player:detect',
   playerOpen: 'player:open',

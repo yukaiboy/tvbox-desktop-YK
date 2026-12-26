@@ -303,6 +303,12 @@ export interface FavoriteItem {
   pic?: string
   remarks?: string
   score?: string
+  /** 最新總集數（供與觀看進度比對是否「有新集」） */
+  latestEpCount?: number
+  /** 最新一集名稱（例如「第54集」） */
+  latestEpName?: string
+  /** 上次檢查更新的時間戳 */
+  updatedCheckedAt?: number
   addedAt: number
 }
 

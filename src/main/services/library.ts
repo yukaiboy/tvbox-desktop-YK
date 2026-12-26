@@ -103,29 +103,88 @@ export async function clearFavorites(): Promise<void> {
   writeStore(FAVORITES, [])
 }
 
-/** 詳情頁解析出正確海報圖時，順便同步更新已存在於收藏與歷史中的舊圖（例如修正過去抓到網站 Logo 的條目） */
-export async function syncLibraryPic(siteKey: string, vodId: string, pic: string): Promise<void> {
-  if (!pic) return
+/** 詳情頁解析出最新海報與集數時，同步更新收藏與歷史中的中繼資料 */
+export async function syncLibraryMeta(
+  siteKey: string,
+  vodId: string,
+  meta: { pic?: string; remarks?: string; latestEpCount?: number; latestEpName?: string }
+): Promise<void> {
   const key = itemKey(siteKey, vodId)
   const favs = await readFavorites()
   let favChanged = false
   for (let i = 0; i < favs.length; i++) {
-    if (itemKey(favs[i].siteKey, favs[i].vodId) === key && favs[i].pic !== pic) {
-      favs[i] = { ...favs[i], pic }
+    if (itemKey(favs[i].siteKey, favs[i].vodId) !== key) continue
+    const prev = favs[i]
+    const next: FavoriteItem = {
+      ...prev,
+      pic: meta.pic || prev.pic,
+      remarks: meta.remarks || prev.remarks,
+      latestEpCount: meta.latestEpCount ?? prev.latestEpCount,
+      latestEpName: meta.latestEpName || prev.latestEpName,
+      updatedCheckedAt: Date.now()
+    }
+    if (
+      next.pic !== prev.pic ||
+      next.remarks !== prev.remarks ||
+      next.latestEpCount !== prev.latestEpCount ||
+      next.latestEpName !== prev.latestEpName ||
+      !prev.updatedCheckedAt
+    ) {
+      favs[i] = next
       favChanged = true
     }
   }
   if (favChanged) writeStore(FAVORITES, favs)
 
-  const hist = await readHistory()
-  let histChanged = false
-  for (let i = 0; i < hist.length; i++) {
-    if (itemKey(hist[i].siteKey, hist[i].vodId) === key && hist[i].pic !== pic) {
-      hist[i] = { ...hist[i], pic }
-      histChanged = true
+  if (meta.pic) {
+    const hist = await readHistory()
+    let histChanged = false
+    for (let i = 0; i < hist.length; i++) {
+      if (itemKey(hist[i].siteKey, hist[i].vodId) === key && hist[i].pic !== meta.pic) {
+        hist[i] = { ...hist[i], pic: meta.pic }
+        histChanged = true
+      }
     }
+    if (histChanged) writeStore(HISTORY, hist)
   }
-  if (histChanged) writeStore(HISTORY, hist)
+}
+
+const UPDATE_CHECK_COOLDOWN_MS = 10 * 60_000
+let checkingUpdates = false
+
+/** 背景批次檢查所有收藏劇集的最新集數（3 併發，預設 10 分鐘冷卻防洗版；force=true 強制立即檢查） */
+export async function checkFavoritesUpdates(
+  fetchDetail: (siteKey: string, vodId: string) => Promise<unknown>,
+  force = false
+): Promise<LibrarySnapshot> {
+  if (checkingUpdates) return getLibrary()
+  const favs = await readFavorites()
+  const now = Date.now()
+  const targets = favs.filter(
+    (f) => force || !f.updatedCheckedAt || now - f.updatedCheckedAt > UPDATE_CHECK_COOLDOWN_MS
+  )
+  if (!targets.length) return getLibrary()
+
+  checkingUpdates = true
+  try {
+    let cursor = 0
+    const worker = async (): Promise<void> => {
+      while (cursor < targets.length) {
+        const item = targets[cursor++]
+        try {
+          // 呼叫 getVodDetail 會自動透過 syncLibraryMeta 更新 favorites.json 的最新集數與海報
+          await fetchDetail(item.siteKey, item.vodId)
+        } catch {
+          /* 單站逾時或失效靜默略過，不影響其他收藏檢查 */
+        }
+      }
+    }
+    const concurrency = Math.min(3, targets.length)
+    await Promise.all(Array.from({ length: concurrency }, () => worker()))
+  } finally {
+    checkingUpdates = false
+  }
+  return getLibrary()
 }
 
 /**

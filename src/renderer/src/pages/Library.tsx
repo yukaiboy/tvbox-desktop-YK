@@ -10,6 +10,13 @@ import { normalizeName } from '@/utils/normalize'
 
 type Tab = 'favorites' | 'history'
 
+/** 從「更新至185集」「第54集」等文字中解析出集數數字，供與已看進度比對是否出新集 */
+function extractEpNumber(text?: string): number {
+  if (!text) return 0
+  const m = text.match(/(\d+)\s*[集话話期]?/)
+  return m ? Number(m[1]) || 0 : 0
+}
+
 export function Library(): JSX.Element {
   const favorites = useApp((s) => s.favorites)
   const history = useApp((s) => s.history)
@@ -18,8 +25,10 @@ export function Library(): JSX.Element {
   const clearHistory = useApp((s) => s.clearHistory)
   const removeFavorite = useApp((s) => s.removeFavorite)
   const removeHistory = useApp((s) => s.removeHistory)
+  const notify = useApp((s) => s.notify)
   const [tab, setTab] = useState<Tab>('favorites')
   const [kw, setKw] = useState('')
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
   // 同一部劇在多個源上看過時，記住使用者在每一組裡手動選了哪個源
   const [pick, setPick] = useState<Record<string, string>>({})
 
@@ -48,7 +57,32 @@ export function Library(): JSX.Element {
 
   useEffect(() => {
     void loadLibrary()
+    // 進入收藏頁時自動在背景檢查一次最新集數（主程序內建 10 分鐘冷卻，不拖慢開啟）
+    let alive = true
+    void window.api?.library
+      ?.checkUpdates(false)
+      .then(() => {
+        if (alive) void loadLibrary()
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
   }, [loadLibrary])
+
+  const handleManualCheckUpdates = async (): Promise<void> => {
+    if (checkingUpdates) return
+    setCheckingUpdates(true)
+    try {
+      await window.api.library.checkUpdates(true)
+      await loadLibrary()
+      notify('已更新所有收藏劇集的最新集數', 'success')
+    } catch (err) {
+      notify(`檢查更新失敗：${err instanceof Error ? err.message : String(err)}`, 'danger')
+    } finally {
+      setCheckingUpdates(false)
+    }
+  }
 
   // 沒有收藏但有歷史時，預設落到歷史那一欄，否則使用者會看到一個空頁面
   useEffect(() => {
@@ -86,10 +120,79 @@ export function Library(): JSX.Element {
             const resumeTo = hist
               ? `/play/${encodeURIComponent(hist.siteKey)}/${encodeURIComponent(hist.vodId)}/${hist.lineIndex}/${hist.epIndex}`
               : `/detail/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}`
+            const updateLabel =
+              item.remarks?.trim() ||
+              (item.latestEpCount && item.latestEpCount > 1 ? `更新至第${item.latestEpCount}集` : '')
+            const latestCount = item.latestEpCount || extractEpNumber(item.remarks)
+            const watchedCount = hist ? Math.max(hist.epIndex + 1, extractEpNumber(hist.epName)) : 0
+            const newEpDelta = hist && latestCount > watchedCount ? latestCount - watchedCount : 0
+            const is4kSite = item.siteKey === '4kvm' || /4k/i.test(item.siteName)
+
             return (
               <div className="vod-card" key={k}>
-                <Link to={resumeTo}>
+                <Link to={resumeTo} style={{ position: 'relative', display: 'block' }}>
                   <Poster src={item.pic} name={item.name} />
+                  {newEpDelta > 0 ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        padding: '2px 7px',
+                        borderRadius: 999,
+                        background: 'linear-gradient(135deg, #f97316, #ef4444)',
+                        color: '#fff',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
+                        pointerEvents: 'none'
+                      }}
+                    >
+                      有新集 +{newEpDelta}
+                    </span>
+                  ) : is4kSite ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        padding: '1px 6px',
+                        borderRadius: 6,
+                        background: 'rgba(37, 99, 235, 0.9)',
+                        color: '#fff',
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        letterSpacing: '0.02em',
+                        pointerEvents: 'none'
+                      }}
+                    >
+                      4K
+                    </span>
+                  ) : null}
+                  {updateLabel ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        padding: '18px 8px 6px',
+                        background:
+                          'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.38) 55%, rgba(0,0,0,0) 100%)',
+                        color: '#f8fafc',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        textAlign: 'right',
+                        borderRadius: '0 0 var(--radius-m, 8px) var(--radius-m, 8px)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        pointerEvents: 'none'
+                      }}
+                    >
+                      {updateLabel}
+                    </span>
+                  ) : null}
                 </Link>
                 <div className="vod-card-body">
                   <Link
@@ -275,16 +378,28 @@ export function Library(): JSX.Element {
             </button>
           </div>
           {tab === 'favorites' && favorites.length ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                if (window.confirm('清空全部收藏？')) void clearFavorites()
-              }}
-            >
-              <Icon name="trash" size={13} />
-              清空收藏
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={checkingUpdates}
+                onClick={() => void handleManualCheckUpdates()}
+                title="立刻重新查詢所有收藏劇集的最新集數"
+              >
+                {checkingUpdates ? <span className="spin" /> : <Icon name="refresh" size={13} />}
+                {checkingUpdates ? '檢查中…' : '檢查更新'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (window.confirm('清空全部收藏？')) void clearFavorites()
+                }}
+              >
+                <Icon name="trash" size={13} />
+                清空收藏
+              </button>
+            </>
           ) : null}
           {tab === 'history' && history.length ? (
             <button
