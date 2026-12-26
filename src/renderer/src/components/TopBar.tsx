@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '@/store/useApp'
 import { Icon } from './icons'
@@ -266,64 +267,70 @@ export function TopBar(): JSX.Element {
         v{info?.version ?? '0.1.0'}
       </span>
 
-      {helpOpen ? (
-        <div
-          onClick={() => setHelpOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 900,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 440,
-              maxWidth: '90vw',
-              background: 'var(--surface)',
-              border: '1px solid var(--border-strong)',
-              borderRadius: 'var(--radius-xl)',
-              boxShadow: 'var(--shadow-pop)',
-              padding: 20
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-              <b style={{ fontSize: 15 }}>快捷鍵一覽</b>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHelpOpen(false)}>
-                <Icon name="close" size={14} />
-              </button>
-            </div>
-            <div className="list">
-              {[
-                ['Ctrl + K 或 /', '全局快速聚焦搜尋框'],
-                ['?', '開啟／關閉此快捷鍵一覽'],
-                ['Space', '播放／暫停'],
-                ['滑鼠滾輪', '在播放畫面上直接調整音量（±5%）'],
-                ['← / →（短按）', '快退／快進 5 秒'],
-                ['→（長按）', '臨時 3× 倍速快進（放開恢復原速）'],
-                ['N / P', '切換下一集／上一集（保持全螢幕）'],
-                ['H', '立即隱藏播放控制列與游標'],
-                ['S', '一鍵高清截圖（擷取畫質增強後畫面）'],
-                ['Alt + S', '開啟本機截圖資料夾'],
-                ['F9', '老闆鍵（瞬間暫停、靜音並最小化視窗）'],
-                ['F / Esc', '進入／退出全螢幕']
-              ].map(([k, desc]) => (
-                <div className="kv" key={k} style={{ padding: '7px 4px' }}>
-                  <span className="kv-key mono" style={{ flex: '0 0 132px', color: 'var(--accent)', fontWeight: 600 }}>
-                    {k}
-                  </span>
-                  <span className="kv-value">{desc}</span>
+      {helpOpen
+        ? createPortal(
+            <div
+              onClick={() => setHelpOpen(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.5)',
+                backdropFilter: 'blur(4px)',
+                zIndex: 9999,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: 440,
+                  maxWidth: '92vw',
+                  maxHeight: '85vh',
+                  overflowY: 'auto',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 'var(--radius-xl)',
+                  boxShadow: 'var(--shadow-pop)',
+                  padding: 20
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                  <b style={{ fontSize: 15 }}>快捷鍵一覽</b>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHelpOpen(false)}>
+                    <Icon name="close" size={14} />
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
+                <div className="list">
+                  {[
+                    ['Ctrl + K 或 /', '全局快速聚焦搜尋框'],
+                    ['?', '開啟／關閉此快捷鍵一覽'],
+                    ['Space', '播放／暫停'],
+                    ['滑鼠滾輪', '在播放畫面上直接調整音量（±5%）'],
+                    ['← / →（短按）', '快退／快進 5 秒'],
+                    ['→（長按）', '臨時 3× 倍速快進（放開恢復原速）'],
+                    ['N / P', '切換下一集／上一集（保持全螢幕）'],
+                    ['H', '立即隱藏播放控制列與游標'],
+                    ['S', '一鍵高清截圖（擷取畫質增強後畫面）'],
+                    ['Alt + S', '開啟本機截圖資料夾'],
+                    ['F9', '老闆鍵（瞬間暫停、靜音並最小化視窗）'],
+                    ['F / Esc', '進入／退出全螢幕']
+                  ].map(([k, desc]) => (
+                    <div className="kv" key={k} style={{ padding: '7px 4px' }}>
+                      <span className="kv-key mono" style={{ flex: '0 0 132px', color: 'var(--accent)', fontWeight: 600 }}>
+                        {k}
+                      </span>
+                      <span className="kv-value">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </header>
   )
 }

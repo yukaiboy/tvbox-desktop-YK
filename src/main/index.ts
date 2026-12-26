@@ -85,6 +85,7 @@ import {
   getYtDlpStatus,
   resolveYouTubeUrl
 } from './services/youtube'
+import { shutdownStreamProxy, toProxiedStreamUrl, warmStreamUrl } from './services/streamProxy'
 
 // ── 資料目錄：跟著程式走，不寫 C 盤使用者目錄 ────────────────────────────────
 // 開發時是專案根下的 data/；打包後是 exe 同級的 data/（免安裝便攜形態）。
@@ -474,6 +475,15 @@ function registerIpc(): void {
   ipcMain.handle(IPC.ytFetchSubtitle, (_e, url: string, convertToTw: boolean) =>
     fetchYouTubeSubtitleVtt(url, convertToTw)
   )
+
+  ipcMain.handle(
+    IPC.streamProxyUrl,
+    (_e, url: string, referer?: string, mode?: 'hls' | 'range') =>
+      toProxiedStreamUrl(url, referer, mode)
+  )
+  ipcMain.handle(IPC.streamWarm, (_e, url: string, referer?: string) =>
+    warmStreamUrl(url, referer)
+  )
 }
 
 void app.whenReady().then(async () => {
@@ -534,6 +544,7 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   setPreventDisplaySleep(false)
   cancelActiveSniff()
+  shutdownStreamProxy()
   void shutdownFpsWorker()
   void shutdownOcrEngine()
   void flushStore()

@@ -240,6 +240,13 @@ const api = {
     resolve: (url: string): Promise<YouTubeResolveResult> => ipcRenderer.invoke(IPC.ytResolve, url),
     fetchSubtitle: (url: string, convertToTw: boolean): Promise<string> =>
       ipcRenderer.invoke(IPC.ytFetchSubtitle, url, convertToTw)
+  },
+
+  stream: {
+    proxyUrl: (url: string, referer?: string, mode?: 'hls' | 'range'): Promise<string> =>
+      ipcRenderer.invoke(IPC.streamProxyUrl, url, referer, mode),
+    warm: (url: string, referer?: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.streamWarm, url, referer)
   }
 }
 

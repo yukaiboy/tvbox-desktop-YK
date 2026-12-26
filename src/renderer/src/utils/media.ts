@@ -6,7 +6,7 @@ export function isDirectMedia(url: string): boolean {
 }
 
 export function isHls(url: string): boolean {
-  return /\.m3u8(\?|#|$)/i.test(url) || /\/hls\//i.test(url)
+  return /\.m3u8(\?|#|$)/i.test(url) || /\/hls(\/|\?)/i.test(url)
 }
 
 /**

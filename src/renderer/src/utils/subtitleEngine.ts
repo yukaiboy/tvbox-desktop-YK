@@ -64,8 +64,8 @@ export function loadSubtitleState(): SubtitleState {
     const clamp = (v: unknown, lo: number, hi: number, def: number): number =>
       typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def
     return {
-      // 字幕轉繁預設關閉，需要時於播放器「字幕」面板手動開啟（保留字體／遮罩／轉繁偏好）
-      ocrEnabled: false,
+      // 自動記憶使用者最後的即時 OCR 字幕開關狀態（全新安裝預設為關閉）
+      ocrEnabled: Boolean(p.ocrEnabled),
       engine: p.engine === 'winocr' ? 'winocr' : 'paddle',
       zhMode: p.zhMode === 'tw' || p.zhMode === 'raw' ? p.zhMode : 'twp',
       bilingualMode:

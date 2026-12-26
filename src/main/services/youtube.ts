@@ -19,6 +19,7 @@ import type {
   YtDlpStatus
 } from '@shared/types'
 import { convertSubtitleText } from './ocrEngine'
+import { toProxiedStreamUrl } from './streamProxy'
 
 const execFileAsync = promisify(execFile)
 
@@ -425,6 +426,15 @@ export async function resolveYouTubeUrl(url: string): Promise<YouTubeResolveResu
     throw new Error('找不到可用的高畫質串流（影片可能受年齡限制或為會員專屬）')
   }
 
+  // 將 YouTube 視訊／音訊直連自動切入本機併發預取代理（直播走 HLS 4 併發，點播走 2MB Range 分塊預取）
+  const proxiedQualities = await Promise.all(
+    qualities.map(async (q) => ({
+      ...q,
+      videoUrl: await toProxiedStreamUrl(q.videoUrl, undefined, isLive ? 'hls' : 'range'),
+      audioUrl: q.audioUrl ? await toProxiedStreamUrl(q.audioUrl, undefined, 'range') : undefined
+    }))
+  )
+
   return {
     id: info.id || '',
     url: cleanUrl,
@@ -433,7 +443,7 @@ export async function resolveYouTubeUrl(url: string): Promise<YouTubeResolveResu
     thumbnail,
     duration,
     isLive,
-    qualities,
+    qualities: proxiedQualities,
     subtitles
   }
 }

@@ -90,8 +90,27 @@ export function Detail(): JSX.Element {
       .then((d) => {
         if (!alive) return
         // 預設選中第一條「地址看起來能直接播」的線路，避免落到分享頁上黑屏
-        setLineIndex(pickPlayableLine(d.lines))
+        const pickedLineIdx = pickPlayableLine(d.lines)
+        setLineIndex(pickedLineIdx)
         setLoading(false)
+
+        // 詳情頁背景預熱：悄悄預解析即將播放的那一集（續播集或第 1 集）並預抓前 2 個分片，按播放幾乎秒開
+        const pickedLine = d.lines[pickedLineIdx]
+        const firstEp = pickedLine?.episodes[0]
+        if (firstEp?.url && window.api?.stream?.warm) {
+          const epUrl = firstEp.url
+          const isDirect = /\.(m3u8|mp4|flv|mkv|ts|avi|mov|webm|m4v)(\?|#|$)/i.test(epUrl)
+          if (isDirect) {
+            void window.api.stream.warm(epUrl)
+          } else {
+            void window.api.parse
+              .resolve(epUrl)
+              .then((r) => {
+                if (r.ok && r.url) void window.api.stream.warm(r.url)
+              })
+              .catch(() => undefined)
+          }
+        }
       })
       .catch((err: Error) => {
         if (alive) {

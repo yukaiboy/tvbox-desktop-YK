@@ -33,16 +33,23 @@ function makeM3u8Loader(referer?: string) {
     }
     if (Hls.isSupported()) {
       const hls = new Hls({
-        maxBufferLength: 30,
+        // 積極流暢大緩衝：提前緩衝 100 秒（最高 150 秒 / 160MB），往回保留 30 秒方便秒退不重抓
+        enableWorker: true,
+        maxBufferLength: 100,
+        maxMaxBufferLength: 150,
+        maxBufferSize: 160 * 1000 * 1000,
+        backBufferLength: 30,
         manifestLoadingTimeOut: 15000,
+        fragLoadingTimeOut: 20000,
         // 預設 abrEwmaDefaultEstimate 是 500kbps：多檔直播會先從最低檔起播，
-        // 糊著放好幾秒才慢慢往上爬。實測公開 IPTV 的 master 播放列表裡
-        // 多檔的雖然只佔少數，但檔位差距能到 3 倍（691k–2231k），值得起播就給足。
-        abrEwmaDefaultEstimate: 4_000_000,
-        // 直播斷流大多是短暫丟包，多給幾次重試
-        manifestLoadingMaxRetry: 3,
-        levelLoadingMaxRetry: 4,
-        fragLoadingMaxRetry: 4,
+        // 糊著放好幾秒才慢慢往上爬。起播直接給足 6Mbps。
+        abrEwmaDefaultEstimate: 6_000_000,
+        // 弱網斷流／壞片容錯強化
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 5,
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 400,
+        nudgeMaxRetry: 8,
         xhrSetup: referer
           ? (xhr): void => {
               try {
@@ -166,9 +173,11 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
   const initialState = opts.live
     ? { ...savedState, interp: { ...savedState.interp, mode: 'off' as const } }
     : savedState
-  const formatUpscaleBtn = (st: typeof initialState): string => {
-    return getPresetDisplayLabel(st.presetId).shortLabel
+  const formatUpscaleBtn = (st: typeof initialState): { text: string; active: boolean } => {
+    const active = st.presetId !== 'off'
+    return { text: getPresetDisplayLabel(st.presetId).shortLabel, active }
   }
+  const initUpBtn = formatUpscaleBtn(initialState)
   const formatFpsBtn = (st: typeof initialState): { text: string; active: boolean } => {
     const active = st.interp.mode !== 'off'
     return {
@@ -446,7 +455,7 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
         name: 'upscale',
         position: 'right',
         index: 15,
-        html: `<span data-tvbox-upscale-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;">${formatUpscaleBtn(initialState)}</span>`,
+        html: `<span data-tvbox-upscale-btn="1" style="padding:0 6px;font-size:12.5px;font-weight:600;white-space:nowrap;${initUpBtn.active ? 'color:#60A5FA;' : ''}">${initUpBtn.text}</span>`,
         tooltip: '畫質增強',
         click() {
           upscalePanel?.toggle()
@@ -478,7 +487,11 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
   art.on('ready', () => {
     const syncButtons = (st: typeof initialState): void => {
       const upBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-upscale-btn]')
-      if (upBtn) upBtn.textContent = formatUpscaleBtn(st)
+      if (upBtn) {
+        const upInfo = formatUpscaleBtn(st)
+        upBtn.textContent = upInfo.text
+        upBtn.style.color = upInfo.active ? '#60A5FA' : ''
+      }
       const fpsBtn = art.template.$player.querySelector<HTMLElement>('[data-tvbox-fps-btn]')
       if (fpsBtn) {
         const info = formatFpsBtn(st)
@@ -684,8 +697,19 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): TvboxArtplayer 
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
     }
 
+    // 播放器就緒／換集重建後自動設為有焦點，確保按 N/P 換集或自動連播後不需滑鼠點擊就能直接用 → / ← / Space 快轉暫停
+    const ensureArtFocus = (): void => {
+      if (isTypingTarget(document.activeElement)) return
+      const internal = art as Artplayer & { isFocus?: boolean }
+      internal.isFocus = true
+    }
+    ensureArtFocus()
+    art.on('video:canplay', ensureArtFocus)
+    art.on('video:play', ensureArtFocus)
+
     const onKeyDown = (e: KeyboardEvent): void => {
       if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey) return
+      ensureArtFocus()
       if (e.altKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault()
         void window.api.openScreenshotsDir()

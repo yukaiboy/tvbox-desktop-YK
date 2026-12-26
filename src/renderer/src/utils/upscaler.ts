@@ -198,22 +198,22 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
     id: 'clarity',
     label: '清晰影視（ArtCNN）',
     shortLabel: 'ArtCNN',
-    description: 'ArtCNN C4F16 2× 超分 + 抗振鈴縮放 + 色度重建 + 輕量去色帶與 SMAA',
+    description: '主力推薦：ArtCNN 2× 超分 + 雙尺度無光暈細節重建 + 通透光影（不預模糊、不糊細紋）',
     params: {
-      denoise: 14,
-      temporalDenoise: true,
-      deband: 22,
-      dering: 16,
+      denoise: 0,
+      temporalDenoise: false,
+      deband: 12,
+      dering: 0,
       scaler: 'artcnn_c4f16',
       antiRinging: true,
       chromaUpscale: true,
-      sharpness: 32,
-      texture: 24,
+      sharpness: 48,
+      texture: 28,
       clarity: 22,
-      dehaze: 14,
-      hdrEnhance: 18,
+      dehaze: 12,
+      hdrEnhance: 26,
       expandRange: false,
-      vibrance: 10,
+      vibrance: 14,
       contrast: 8,
       exposure: 0,
       gamma: 0,
@@ -221,7 +221,7 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
       tint: 0,
       grain: 0,
       oklabProtect: true,
-      smaa: true,
+      smaa: false,
       dither: true
     }
   },
@@ -229,92 +229,92 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
     id: 'ultra',
     label: '極致畫質（ArtCNN C4F32）',
     shortLabel: 'ArtCNN 極致',
-    description: '32 通道高階 ArtCNN C4F32 超分 + 抗振鈴縮放 + 類 HDR 光影增強（建議獨立顯卡）',
+    description: '32 通道高階 ArtCNN C4F32 超分 + 雙尺度細節重建 + 立體光影（建議獨立顯卡）',
     params: {
-      denoise: 12,
-      temporalDenoise: true,
-      deband: 28,
-      dering: 14,
+      denoise: 0,
+      temporalDenoise: false,
+      deband: 14,
+      dering: 0,
       scaler: 'artcnn_c4f32',
       antiRinging: true,
       chromaUpscale: true,
-      sharpness: 28,
-      texture: 28,
+      sharpness: 52,
+      texture: 32,
       clarity: 26,
-      dehaze: 18,
-      hdrEnhance: 28,
+      dehaze: 14,
+      hdrEnhance: 32,
       expandRange: false,
-      vibrance: 12,
+      vibrance: 16,
       contrast: 10,
+      exposure: 0,
+      gamma: 0,
+      temperature: 0,
+      tint: 0,
+      grain: 0,
+      oklabProtect: true,
+      smaa: false,
+      dither: true
+    }
+  },
+  {
+    id: 'cinema',
+    label: '電影質感（HDR 影院）',
+    shortLabel: '電影 HDR',
+    description: 'ArtCNN 2× 超分 + 影院級高動態光影與紮實黑位 + 膚色保護自然鮮豔',
+    params: {
+      denoise: 0,
+      temporalDenoise: false,
+      deband: 16,
+      dering: 0,
+      scaler: 'artcnn_c4f16',
+      antiRinging: true,
+      chromaUpscale: true,
+      sharpness: 38,
+      texture: 26,
+      clarity: 28,
+      dehaze: 22,
+      hdrEnhance: 48,
+      expandRange: false,
+      vibrance: 16,
+      contrast: 14,
       exposure: 0,
       gamma: 0,
       temperature: 0,
       tint: 0,
       grain: 6,
       oklabProtect: true,
-      smaa: true,
-      dither: true
-    }
-  },
-  {
-    id: 'cinema',
-    label: '電影質感（HDR + 顆粒）',
-    shortLabel: '電影 HDR',
-    description: 'ArtCNN C4F16 + 抗振鈴縮放 + 類 HDR 暗部拉升與高光保護 + 電影微顆粒',
-    params: {
-      denoise: 12,
-      temporalDenoise: true,
-      deband: 26,
-      dering: 12,
-      scaler: 'artcnn_c4f16',
-      antiRinging: true,
-      chromaUpscale: true,
-      sharpness: 24,
-      texture: 22,
-      clarity: 32,
-      dehaze: 26,
-      hdrEnhance: 42,
-      expandRange: false,
-      vibrance: 14,
-      contrast: 14,
-      exposure: 2,
-      gamma: 0,
-      temperature: 0,
-      tint: 0,
-      grain: 12,
-      oklabProtect: true,
-      smaa: true,
+      smaa: false,
       dither: true
     }
   },
   {
     id: 'restore',
-    label: '強效修復（去色帶 + 去振鈴）',
+    label: '強效修復（低碼率老片）',
     shortLabel: '強效修復',
-    description: '專治低碼率模糊／色塊／蚊式雜訊串流：強力 Deband + 去振鈴 + ArtCNN 重建',
+    description: '專治低碼率模糊／色塊／蚊式雜訊片源：適度降噪去色帶 + 去振鈴 + ArtCNN 強力重建',
     params: {
-      denoise: 46,
+      denoise: 28,
       temporalDenoise: true,
-      deband: 62,
-      dering: 55,
+      deband: 48,
+      dering: 38,
       scaler: 'artcnn_c4f16',
       antiRinging: true,
       chromaUpscale: true,
-      sharpness: 48,
+      sharpness: 58,
       texture: 32,
-      clarity: 34,
-      dehaze: 28,
-      hdrEnhance: 22,
+      clarity: 28,
+      dehaze: 20,
+      hdrEnhance: 24,
       expandRange: false,
-      vibrance: 12,
-      contrast: 12,
-      exposure: 4,
+      vibrance: 14,
+      contrast: 10,
+      exposure: 2,
       gamma: 0,
       temperature: 0,
       tint: 0,
-      grain: 8,
+      grain: 4,
       oklabProtect: true,
-      smaa: true,
+      smaa: false,
       dither: true
     }
   },
@@ -322,22 +322,22 @@ export const UPSCALE_PRESETS: UpscalePreset[] = [
     id: 'anime',
     label: '動畫強化（雙階段 CNN）',
     shortLabel: 'A4K+ArtCNN',
-    description: 'Anime4K Restore (M) 去模糊還原 → ArtCNN C4F16 2× 超分 + 抗振鈴與去色帶',
+    description: 'Anime4K Restore (M) 去模糊還原 → ArtCNN 2× 超分 + 線條抗鋸齒與去色帶',
     params: {
-      denoise: 18,
-      temporalDenoise: true,
-      deband: 38,
-      dering: 32,
+      denoise: 8,
+      temporalDenoise: false,
+      deband: 26,
+      dering: 20,
       scaler: 'anime4k_artcnn',
       antiRinging: true,
       chromaUpscale: true,
-      sharpness: 32,
-      texture: 14,
+      sharpness: 38,
+      texture: 16,
       clarity: 18,
-      dehaze: 12,
-      hdrEnhance: 14,
+      dehaze: 10,
+      hdrEnhance: 18,
       expandRange: false,
-      vibrance: 16,
+      vibrance: 20,
       contrast: 10,
       exposure: 0,
       gamma: 0,
@@ -426,36 +426,39 @@ export function loadUpscaleState(): UpscaleState {
       rawInterp?.target === 'auto'
         ? rawInterp.target
         : 'auto'
+    const presetDef = validPreset !== 'custom' ? getPreset(validPreset) : undefined
     return {
       presetId: validPreset,
-      params: {
-        denoise: clamp(p?.denoise, 0, 100, 0),
-        temporalDenoise: Boolean(p?.temporalDenoise),
-        deband: clamp(p?.deband, 0, 100, 0),
-        dering: clamp(p?.dering, 0, 100, 0),
-        scaler,
-        antiRinging: Boolean(p?.antiRinging),
-        chromaUpscale: Boolean(p?.chromaUpscale),
-        sharpness: clamp(p?.sharpness, 0, 100, 0),
-        texture: clamp(p?.texture, 0, 100, 0),
-        clarity: clamp(p?.clarity, 0, 100, 0),
-        dehaze: clamp(p?.dehaze, 0, 100, 0),
-        hdrEnhance: clamp(p?.hdrEnhance, 0, 100, 0),
-        expandRange: Boolean(p?.expandRange),
-        vibrance: clamp(p?.vibrance, -50, 50, 0),
-        contrast: clamp(p?.contrast, -50, 50, 0),
-        exposure: clamp(p?.exposure, -50, 50, 0),
-        gamma: clamp(p?.gamma, -50, 50, 0),
-        temperature: clamp(p?.temperature, -50, 50, 0),
-        tint: clamp(p?.tint, -50, 50, 0),
-        grain: clamp(p?.grain, 0, 30, 0),
-        oklabProtect: p?.oklabProtect !== false,
-        smaa: Boolean(p?.smaa),
-        dither: Boolean(p?.dither)
-      },
+      params: presetDef
+        ? { ...presetDef.params }
+        : {
+            denoise: clamp(p?.denoise, 0, 100, 0),
+            temporalDenoise: Boolean(p?.temporalDenoise),
+            deband: clamp(p?.deband, 0, 100, 0),
+            dering: clamp(p?.dering, 0, 100, 0),
+            scaler,
+            antiRinging: Boolean(p?.antiRinging),
+            chromaUpscale: Boolean(p?.chromaUpscale),
+            sharpness: clamp(p?.sharpness, 0, 100, 0),
+            texture: clamp(p?.texture, 0, 100, 0),
+            clarity: clamp(p?.clarity, 0, 100, 0),
+            dehaze: clamp(p?.dehaze, 0, 100, 0),
+            hdrEnhance: clamp(p?.hdrEnhance, 0, 100, 0),
+            expandRange: Boolean(p?.expandRange),
+            vibrance: clamp(p?.vibrance, -50, 50, 0),
+            contrast: clamp(p?.contrast, -50, 50, 0),
+            exposure: clamp(p?.exposure, -50, 50, 0),
+            gamma: clamp(p?.gamma, -50, 50, 0),
+            temperature: clamp(p?.temperature, -50, 50, 0),
+            tint: clamp(p?.tint, -50, 50, 0),
+            grain: clamp(p?.grain, 0, 30, 0),
+            oklabProtect: p?.oklabProtect !== false,
+            smaa: Boolean(p?.smaa),
+            dither: Boolean(p?.dither)
+          },
       interp: {
-        // 補幀預設關閉，開啟播放頁後需要時再手動啟用（保留目標幀率與保護設定）
-        mode: 'off',
+        // 自動記憶使用者最後選擇的補幀模式（全新安裝預設為 off）
+        mode: interpMode,
         target: interpTarget,
         autoDegrade: rawInterp?.autoDegrade !== false,
         sceneCutGuard: rawInterp?.sceneCutGuard !== false,
@@ -799,29 +802,38 @@ void main() {
   }
 
   vec2 px = 1.0 / max(uColorSize, vec2(1.0));
-  vec3 chromaAcc = vec3(0.0);
-  float wSum = 0.0;
+  vec3 origChroma = rgb - vec3(origY);
+  vec3 chromaAcc = origChroma * 1.5;
+  float wSum = 1.5;
+  vec3 minC = origChroma;
+  vec3 maxC = origChroma;
   for (int dy = -1; dy <= 1; ++dy) {
     for (int dx = -1; dx <= 1; ++dx) {
+      if (dx == 0 && dy == 0) continue;
       vec3 s = texture(uColorTex, clamp(vUv + vec2(float(dx), float(dy)) * px, vec2(0.0), vec2(1.0))).rgb;
       float sy = luma709(s);
-      float spatialW = (dx == 0 && dy == 0) ? 1.5 : ((dx == 0 || dy == 0) ? 1.0 : 0.65);
+      vec3 sc = s - vec3(sy);
+      minC = min(minC, sc);
+      maxC = max(maxC, sc);
+      float spatialW = (dx == 0 || dy == 0) ? 1.0 : 0.65;
       float dY = sy - hiY;
       // 亮度越接近目標高解析度亮度 hiY 的鄰點，其色度貢獻權重越高
-      float rangeW = exp(-dY * dY * 68.0);
+      float rangeW = exp(-dY * dY * 48.0);
       float w = spatialW * rangeW;
-      chromaAcc += (s - vec3(sy)) * w;
+      chromaAcc += sc * w;
       wSum += w;
     }
   }
-  vec3 guidedChroma = wSum > 1e-4 ? (chromaAcc / wSum) : (rgb - vec3(origY));
-  vec3 outRgb = vec3(hiY) + guidedChroma;
+  vec3 guidedChroma = clamp(chromaAcc / max(wSum, 1e-4), minC, maxC);
+  vec3 finalChroma = mix(origChroma, guidedChroma, 0.72);
+  vec3 outRgb = vec3(hiY) + finalChroma;
   fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
 }
 `
 
 /**
- * RCAS 強健對比度自適應銳化
+ * 雙尺度抗振鈴自適應細節重建（RCAS 1px 微銳利 ＋ 2px 結構清晰度，嚴格受限於局部 3×3 抗振鈴包絡線）
+ * 即使在 1080p→1080p（1:1 比例）也能顯著提升主體清晰度與質感，同時徹底杜絕白邊光暈與炸噪點。
  */
 const FRAG_RCAS = /* glsl */ `#version 300 es
 precision highp float;
@@ -835,32 +847,48 @@ ${GLSL_COMMON}
 
 void main() {
   vec2 px = 1.0 / max(uTexSize, vec2(1.0));
-  vec3 b = texture(uTex, vUv + vec2(0.0, -px.y)).rgb;
-  vec3 d = texture(uTex, vUv + vec2(-px.x, 0.0)).rgb;
+  vec3 a = texture(uTex, vUv + vec2(-px.x, -px.y)).rgb;
+  vec3 b = texture(uTex, vUv + vec2( 0.0,  -px.y)).rgb;
+  vec3 c = texture(uTex, vUv + vec2( px.x, -px.y)).rgb;
+  vec3 d = texture(uTex, vUv + vec2(-px.x,  0.0 )).rgb;
   vec3 e = texture(uTex, vUv).rgb;
-  vec3 f = texture(uTex, vUv + vec2(px.x, 0.0)).rgb;
-  vec3 h = texture(uTex, vUv + vec2(0.0, px.y)).rgb;
+  vec3 f = texture(uTex, vUv + vec2( px.x,  0.0 )).rgb;
+  vec3 g = texture(uTex, vUv + vec2(-px.x,  px.y)).rgb;
+  vec3 h = texture(uTex, vUv + vec2( 0.0,   px.y)).rgb;
+  vec3 i = texture(uTex, vUv + vec2( px.x,  px.y)).rgb;
 
   float bL = luma709(b), dL = luma709(d), eL = luma709(e), fL = luma709(f), hL = luma709(h);
   float nz = 0.25 * (bL + dL + fL + hL) - eL;
-  float rangeL = max(max(bL, dL), max(eL, max(fL, hL))) - min(min(bL, dL), min(eL, min(fL, hL)));
-  nz = 1.0 - 0.5 * clamp(abs(nz) / max(rangeL, 1e-4), 0.0, 1.0);
+  float maxL = max(max(bL, dL), max(eL, max(fL, hL)));
+  float minL = min(min(bL, dL), min(eL, min(fL, hL)));
+  float rangeL = maxL - minL;
+  // 噪音門檻：極平坦暗部或微弱雜訊區不放大，只在真實紋理與邊緣啟動重建
+  float detailGate = smoothstep(0.012, 0.055, rangeL);
+  nz = (1.0 - 0.45 * clamp(abs(nz) / max(rangeL, 1e-4), 0.0, 1.0)) * detailGate;
 
-  vec3 mn = min(min(b, d), min(f, h));
-  vec3 mx = max(max(b, d), max(f, h));
-  vec3 hitMin = min(mn, e) / max(4.0 * mx, vec3(1e-4));
-  vec3 hitMax = (1.0 - max(mx, e)) / max(4.0 * mn - 4.0, vec3(-1e-4));
+  // 第一尺度：1px AMD RCAS 自適應微銳化
+  vec3 mnCross = min(min(b, d), min(f, h));
+  vec3 mxCross = max(max(b, d), max(f, h));
+  vec3 hitMin = min(mnCross, e) / max(4.0 * mxCross, vec3(1e-4));
+  vec3 hitMax = (1.0 - max(mxCross, e)) / max(4.0 * mnCross - 4.0, vec3(-1e-4));
   vec3 lobeRGB = max(-hitMin, hitMax);
   float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0));
 
-  float w = clamp(lobe * mix(0.0, 1.5, uSharpness) * nz, -0.22, 0.0);
+  float w = clamp(lobe * mix(0.0, 1.65, uSharpness) * nz, -0.22, 0.0);
   vec3 rcas = (e + w * (b + d + f + h)) / (1.0 + 4.0 * w);
-  vec3 detail = e - 0.25 * (b + d + f + h);
-  vec3 boosted = rcas + detail * (uSharpness * 0.35 * nz);
 
-  vec3 mnAll = min(mn, e);
-  vec3 mxAll = max(mx, e);
-  fragColor = vec4(clamp(boosted, mnAll * 0.94, min(vec3(1.0), mxAll * 1.06)), 1.0);
+  // 第二尺度：3×3 高斯反銳化遮罩（提升中頻物體輪廓與髮絲／布料立體感）
+  vec3 blur3 = (e * 4.0 + (b + d + f + h) * 2.0 + (a + c + g + i)) * (1.0 / 16.0);
+  float hiDetail = luma709(e - blur3);
+  // 以軟限幅防止強邊緣過度過衝，只在亮度通道加入清晰度避免產生彩邊
+  float clampedDetail = tanh(hiDetail * 6.0) * (1.0 / 6.0);
+  vec3 boosted = rcas + vec3(clampedDetail * uSharpness * 1.15 * detailGate);
+
+  // 嚴格抗振鈴（Anti-Ringing）包絡線：鉗位在 3×3 鄰域微幅範圍內，絕不產生白邊光暈
+  vec3 mn3 = min(min(min(a, c), min(g, i)), min(mnCross, e));
+  vec3 mx3 = max(max(max(a, c), max(g, i)), max(mxCross, e));
+  vec3 margin = (mx3 - mn3) * 0.06;
+  fragColor = vec4(clamp(boosted, max(vec3(0.0), mn3 - margin), min(vec3(1.0), mx3 + margin)), 1.0);
 }
 `
 
@@ -985,10 +1013,10 @@ vec3 applyOklabProtect(vec3 origLin, vec3 candLin) {
   vec3 o = linearToOklab(max(origLin, 0.0));
   vec3 c = linearToOklab(max(candLin, 0.0));
   vec3 d = c - o;
-  // 高光肩部柔滾降（避免增強後雲朵/反光死白）
+  // 高光肩部柔滾降（溫和保留高光立體感，不壓悶畫面）
   if (d.x > 0.0) {
     float target = o.x + d.x;
-    d.x = mix(target, highlightShoulder(target, o.x), 0.72) - o.x;
+    d.x = mix(target, highlightShoulder(target, o.x), 0.38) - o.x;
   }
   // 16 步色域射線搜尋：避免單通道裁切造成色偏
   vec3 lab = vec3(clamp(o.x + d.x, 0.0, 1.0), o.yz + d.yz);
@@ -1019,17 +1047,21 @@ void main() {
   float delta = 0.0;
 
   if (uTexture > 0.001) {
-    float r = 2.0;
-    float ring = 0.0;
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  0.0) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  0.0) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0, -r) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0,  r) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r, -r) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  r) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  r) * px).rgb));
-    ring += logLuma(srgbToLinear(texture(uTex, vUv + vec2( r, -r) * px).rgb));
-    delta += uTexture * 1.15 * (lum - ring * 0.125);
+    float r = 1.75;
+    float s0 = logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  0.0) * px).rgb));
+    float s1 = logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  0.0) * px).rgb));
+    float s2 = logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0, -r) * px).rgb));
+    float s3 = logLuma(srgbToLinear(texture(uTex, vUv + vec2( 0.0,  r) * px).rgb));
+    float s4 = logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r, -r) * px).rgb));
+    float s5 = logLuma(srgbToLinear(texture(uTex, vUv + vec2( r,  r) * px).rgb));
+    float s6 = logLuma(srgbToLinear(texture(uTex, vUv + vec2(-r,  r) * px).rgb));
+    float s7 = logLuma(srgbToLinear(texture(uTex, vUv + vec2( r, -r) * px).rgb));
+    float ringAvg = (s0 + s1 + s2 + s3 + s4 + s5 + s6 + s7) * 0.125;
+    float diff = lum - ringAvg;
+    // 軟限幅邊緣保護：只強化細膩微紋理（不把強邊緣炸出白邊／黑邊光暈）
+    float edgeSoft = tanh(diff * 1.4) * (1.0 / 1.4);
+    float microGate = 1.0 - smoothstep(1.2, 3.2, abs(diff));
+    delta += uTexture * 0.42 * edgeSoft * microGate;
   }
 
   vec2 lowBase = vec2(0.0);
@@ -1040,32 +1072,35 @@ void main() {
   if (uClarity > 0.001) {
     float m = clamp((lum + 8.0) / 9.0, 0.0, 1.0);
     float midtone = clamp(1.0 - (2.0 * m - 1.0) * (2.0 * m - 1.0), 0.0, 1.0);
-    delta += uClarity * 0.95 * (lum - lowBase.x) * midtone;
+    float localDiff = tanh((lum - lowBase.x) * 0.9) * (1.0 / 0.9);
+    delta += uClarity * 0.55 * localDiff * midtone;
   }
 
-  c *= exp2(clamp(delta, -1.5, 1.5));
+  c *= exp2(clamp(delta, -0.75, 0.75));
 
   if (uDehaze > 0.001) {
     float own = min(c.r, min(c.g, c.b));
-    float v = uDehaze * min(0.9 * clamp(lowBase.y, 0.0, 1.0) + 0.035, 0.5 * max(own, 0.0));
+    float v = uDehaze * min(0.85 * clamp(lowBase.y, 0.0, 1.0) + 0.025, 0.45 * max(own, 0.0));
     vec3 clipped = min(c, vec3(1.0));
-    c = (clipped - v) / max(1.0 - v, 0.15) + (c - clipped);
+    c = (clipped - v) / max(1.0 - v, 0.18) + (c - clipped);
   }
 
-  // 類 HDR 動態光影增強：保留純黑底位同時拉升暗部細節，並以 Filmic 曲線柔壓高光防死白
+  // 類 HDR 電影動態光影：紮實黑位防發灰 ＋ 暗部層次浮現 ＋ 高光質感保留（像 OLED／藍光原盤的通透立體感）
   if (uHdrEnhance > 0.001) {
     float y = luma709(max(c, 0.0));
-    float blackFloor = smoothstep(0.002, 0.035, y);
-    float shadowMask = pow(1.0 - clamp(y * 2.3, 0.0, 1.0), 2.0) * blackFloor;
-    float shadowGain = 1.0 + uHdrEnhance * 0.52 * shadowMask;
-    float midPunch = 1.0 + uHdrEnhance * 0.12 * (clamp(y, 0.0, 1.0) - 0.35);
-    c *= shadowGain * midPunch;
-    // 高光柔滾降（避免天空、霓虹與反光過曝裁切）
+    // 保留深黑底位，避免暗部拉成灰霧；拉開中暗部（0.04..0.35）層次並微提亮高光通透度
+    float shadowLift = smoothstep(0.012, 0.12, y) * (1.0 - smoothstep(0.18, 0.52, y));
+    float hiSparkle = smoothstep(0.35, 0.85, y) * (1.0 - smoothstep(0.88, 1.0, y));
+    float gain = 1.0 + uHdrEnhance * (0.28 * shadowLift + 0.18 * hiSparkle);
+    // 紮實極暗部對比（消除網路串流灰黑感）
+    float deepCrush = 1.0 - uHdrEnhance * 0.14 * (1.0 - smoothstep(0.0, 0.035, y));
+    c *= gain * deepCrush;
+    // Filmic 高光柔滾降，防止過曝裁切
     float y2 = luma709(max(c, 0.0));
-    if (y2 > 0.62) {
-      float excess = y2 - 0.62;
-      float rolled = 0.62 + 0.38 * (1.0 - exp(-excess / max(0.38 * (1.0 + (1.0 - uHdrEnhance) * 0.8), 0.1)));
-      c *= mix(1.0, rolled / max(y2, 1e-4), uHdrEnhance * 0.85);
+    if (y2 > 0.78) {
+      float excess = y2 - 0.78;
+      float rolled = 0.78 + 0.22 * (1.0 - exp(-excess / 0.24));
+      c *= mix(1.0, rolled / max(y2, 1e-4), uHdrEnhance * 0.65);
     }
   }
 
@@ -1090,12 +1125,22 @@ void main() {
     srgb = pow(max(srgb, 0.0), vec3(pow(2.0, -uGamma * 0.45)));
   }
   if (abs(uContrast) > 0.001) {
-    srgb = (srgb - 0.5) * (1.0 + uContrast * 0.85) + 0.5;
+    // 平滑 S-Curve 對比（保留純黑與純白細節，不生硬裁切）
+    vec3 sCurve = srgb * srgb * (3.0 - 2.0 * srgb);
+    srgb = mix(srgb, sCurve, clamp(uContrast * 0.85, -0.5, 0.65));
+    if (uContrast < 0.0) {
+      srgb = (srgb - 0.5) * (1.0 + uContrast * 0.65) + 0.5;
+    }
   }
   if (abs(uVibrance) > 0.001) {
     float l = luma709(srgb);
-    float sat = max(srgb.r, max(srgb.g, srgb.b)) - min(srgb.r, min(srgb.g, srgb.b));
-    srgb = mix(vec3(l), srgb, 1.0 + uVibrance * 1.45 * (1.0 - clamp(sat, 0.0, 1.0)));
+    float mxC = max(srgb.r, max(srgb.g, srgb.b));
+    float mnC = min(srgb.r, min(srgb.g, srgb.b));
+    float sat = mxC - mnC;
+    // 膚色保護遮罩：人臉偏暖膚色區溫和減半增豔，風景／天空／服飾則完整通透鮮豔
+    float skinMask = smoothstep(0.04, 0.22, srgb.r - srgb.g) * smoothstep(0.02, 0.18, srgb.g - srgb.b);
+    float skinProtect = uVibrance > 0.0 ? mix(1.0, 0.42, clamp(skinMask, 0.0, 1.0)) : 1.0;
+    srgb = mix(vec3(l), srgb, 1.0 + uVibrance * 1.45 * (1.0 - clamp(sat, 0.0, 1.0)) * skinProtect);
   }
 
   if (uOklabProtect == 1) {
@@ -1681,11 +1726,14 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   let fpsFrameCount = 0
   let fpsWindowStart = 0
   let measuredOutFps = 0
+  let lowFpsStreak = 0
+  let perfWarnedForScaler: ScalerAlgorithm | '' = ''
 
   function resetFpsMeter(): void {
     fpsFrameCount = 0
     fpsWindowStart = 0
     measuredOutFps = 0
+    lowFpsStreak = 0
   }
 
   function recordPresentedFrame(nowMs: number): void {
@@ -1710,6 +1758,20 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       if (nextFps !== measuredOutFps) {
         measuredOutFps = nextFps
         updateOverlays()
+      }
+      // 畫質效能警示（僅提示、不自動降檔）：高階超分連續 ~4.5 秒低於 18fps 時輕量提醒
+      const heavyScaler =
+        state.params.scaler === 'artcnn_c4f32' || state.params.scaler === 'anime4k_artcnn'
+      if (heavyScaler && video.readyState >= 3 && nextFps > 0 && nextFps < 18) {
+        lowFpsStreak++
+        if (lowFpsStreak >= 10 && perfWarnedForScaler !== state.params.scaler) {
+          perfWarnedForScaler = state.params.scaler
+          opts.onNotice?.(
+            `目前畫質負載較高（約 ${nextFps} FPS），如感覺掉幀可於畫質面板改用 ArtCNN C4F16`
+          )
+        }
+      } else {
+        lowFpsStreak = 0
       }
     }
   }
@@ -1823,6 +1885,8 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
   let anime4kCompiled: CompiledCnnPass[] | null = null
   let artcnn16Compiled: CompiledCnnPass[] | null = null
   let artcnn32Compiled: CompiledCnnPass[] | null = null
+  let artcnn16Compiling = false
+  let artcnn32Compiling = false
 
   const programs: Partial<
     Record<
@@ -1980,6 +2044,53 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     return Boolean(smaaAreaTex && smaaSearchTex)
   }
 
+  /** 分幀非同步編譯大型 ArtCNN 著色器，避免切換畫質時主執行緒凍結數秒 */
+  function startIncrementalArtCnnCompile(kind: 'artcnn_c4f16' | 'artcnn_c4f32', defs: CnnPassDef[]): void {
+    if (!gl || destroyed) return
+    if (kind === 'artcnn_c4f16') {
+      if (artcnn16Compiled || artcnn16Compiling) return
+      artcnn16Compiling = true
+    } else {
+      if (artcnn32Compiled || artcnn32Compiling) return
+      artcnn32Compiling = true
+      opts.onNotice?.('正在背景編譯 ArtCNN C4F32 高階模型（首次約需 5–7 秒，期間先以細節增強播放）…')
+    }
+    const list: CompiledCnnPass[] = []
+    let idx = 0
+    const step = (): void => {
+      if (destroyed || !gl) {
+        for (const c of list) gl?.deleteProgram(c.prog)
+        if (kind === 'artcnn_c4f16') artcnn16Compiling = false
+        else artcnn32Compiling = false
+        return
+      }
+      const def = defs[idx]
+      const prog = createProgram(gl, def.frag)
+      if (!prog) {
+        for (const c of list) gl.deleteProgram(c.prog)
+        if (kind === 'artcnn_c4f16') artcnn16Compiling = false
+        else artcnn32Compiling = false
+        return
+      }
+      list.push({ def, prog })
+      idx++
+      if (idx < defs.length) {
+        window.setTimeout(step, 16)
+      } else {
+        if (kind === 'artcnn_c4f16') {
+          artcnn16Compiled = list
+          artcnn16Compiling = false
+        } else {
+          artcnn32Compiled = list
+          artcnn32Compiling = false
+          opts.onNotice?.('ArtCNN C4F32 高階超分模型已就緒')
+        }
+        if (!destroyed && isWebglActive(state.params, state.interp)) renderFrame()
+      }
+    }
+    window.setTimeout(step, 0)
+  }
+
   /** 延遲編譯 CNN 著色器，避免未啟用時拖慢首幀啟動 */
   function ensureCnnCompiled(
     kind: 'fsrcnnx' | 'anime4k_cnn' | 'artcnn_c4f16' | 'artcnn_c4f32'
@@ -1992,24 +2103,12 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
       if (!artMod) return null
       if (kind === 'artcnn_c4f16') {
         if (artcnn16Compiled) return artcnn16Compiled
-        const list: CompiledCnnPass[] = []
-        for (const def of artMod.ARTCNN_C4F16_PASSES) {
-          const prog = createProgram(gl, def.frag)
-          if (!prog) return null
-          list.push({ def, prog })
-        }
-        artcnn16Compiled = list
-        return list
+        startIncrementalArtCnnCompile('artcnn_c4f16', artMod.ARTCNN_C4F16_PASSES)
+        return null
       } else {
         if (artcnn32Compiled) return artcnn32Compiled
-        const list: CompiledCnnPass[] = []
-        for (const def of artMod.ARTCNN_C4F32_PASSES) {
-          const prog = createProgram(gl, def.frag)
-          if (!prog) return null
-          list.push({ def, prog })
-        }
-        artcnn32Compiled = list
-        return list
+        startIncrementalArtCnnCompile('artcnn_c4f32', artMod.ARTCNN_C4F32_PASSES)
+        return null
       }
     }
 

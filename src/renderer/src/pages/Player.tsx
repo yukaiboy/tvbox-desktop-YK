@@ -211,74 +211,96 @@ export function Player(): JSX.Element {
 
     const mount = (url: string): void => {
       setResolvedUrl(url)
-      art = createArt(el, { url, referer, accent: settings?.accent })
-      artRef.current = art
-      art.on('video:error', () => {
-        setError('影片載入失敗，可能是地址已失效、需要 Referer，或者需要解析介面。')
-      })
-      if (preserveFsRef.current) {
-        preserveFsRef.current = false
-        art.on('ready', () => {
-          if (art) art.fullscreen = true
+      const startWithUrl = (playUrl: string): void => {
+        if (!alive) return
+        art = createArt(el, { url: playUrl, referer, accent: settings?.accent })
+        artRef.current = art
+        art.on('video:error', () => {
+          setError('影片載入失敗，可能是地址已失效、需要 Referer，或者需要解析介面。')
         })
-      }
-
-      const tryApplyResumeOrIntro = (): void => {
-        if (!art || resumeApplied) return
-        const dur = Number.isFinite(art.duration) ? art.duration : 0
-        if (dur <= 0) return
-        resumeApplied = true
-        const prevPos = savedPosRef.current
-        const intro = skipMarkersRef.current.introSec ?? 0
-        if (prevPos > 5 && dur - prevPos > 15) {
-          const target = Math.max(prevPos, intro)
-          art.currentTime = target
-          setResumedAt(target)
-        } else if (intro > 2 && dur - intro > 20) {
-          art.currentTime = intro
-          art.notice.show = `已自動跳過片頭（${formatClock(intro)}）`
+        if (preserveFsRef.current) {
+          preserveFsRef.current = false
+          art.on('ready', () => {
+            if (art) art.fullscreen = true
+          })
         }
-      }
 
-      art.on('video:loadedmetadata', tryApplyResumeOrIntro)
-      art.on('video:canplay', tryApplyResumeOrIntro)
-      save(true)
-      art.on('video:timeupdate', () => {
-        save()
-        if (!art) return
-        const dur = Number.isFinite(art.duration) ? art.duration : 0
-        // 下一集背景預解析：剩餘 25 秒內悄悄預先嗅探／解析下一集網址，換集幾乎秒開
-        if (!nextPreResolved && dur > 45 && art.currentTime > 15 && dur - art.currentTime <= 25) {
-          const nextEp = line?.episodes[epIndex + 1]
-          if (nextEp && !isDirectMedia(nextEp.url)) {
-            nextPreResolved = true
-            void window.api.parse.resolve(nextEp.url).catch(() => undefined)
+        const tryApplyResumeOrIntro = (): void => {
+          if (!art || resumeApplied) return
+          const dur = Number.isFinite(art.duration) ? art.duration : 0
+          if (dur <= 0) return
+          resumeApplied = true
+          const prevPos = savedPosRef.current
+          const intro = skipMarkersRef.current.introSec ?? 0
+          if (prevPos > 5 && dur - prevPos > 15) {
+            const target = Math.max(prevPos, intro)
+            art.currentTime = target
+            setResumedAt(target)
+          } else if (intro > 2 && dur - intro > 20) {
+            art.currentTime = intro
+            art.notice.show = `已自動跳過片頭（${formatClock(intro)}）`
           }
         }
-        if (autoNextTriggeredRef.current) return
-        const outro = skipMarkersRef.current.outroRemainSec ?? 0
-        if (outro > 0 && dur > 60 && art.currentTime > 30 && dur - art.currentTime <= outro) {
+
+        art.on('video:loadedmetadata', tryApplyResumeOrIntro)
+        art.on('video:canplay', tryApplyResumeOrIntro)
+        save(true)
+        art.on('video:timeupdate', () => {
+          save()
+          if (!art) return
+          const dur = Number.isFinite(art.duration) ? art.duration : 0
+          // 下一集背景預熱：剩餘 45 秒內預解析下一集網址並預抓前 2 個分片，按 N 換集／自動連播幾乎秒開
+          if (!nextPreResolved && dur > 50 && art.currentTime > 15 && dur - art.currentTime <= 45) {
+            const nextEp = line?.episodes[epIndex + 1]
+            if (nextEp?.url) {
+              nextPreResolved = true
+              if (isDirectMedia(nextEp.url)) {
+                void window.api.stream?.warm(nextEp.url, referer)
+              } else {
+                void window.api.parse
+                  .resolve(nextEp.url)
+                  .then((r) => {
+                    if (r.ok && r.url) void window.api.stream?.warm(r.url, referer)
+                  })
+                  .catch(() => undefined)
+              }
+            }
+          }
+          if (autoNextTriggeredRef.current) return
+          const outro = skipMarkersRef.current.outroRemainSec ?? 0
+          if (outro > 0 && dur > 60 && art.currentTime > 30 && dur - art.currentTime <= outro) {
+            const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
+            if (hasNextEp) {
+              autoNextTriggeredRef.current = true
+              setAutoNextSec(3)
+            }
+          }
+        })
+        art.on('video:pause', () => save(true))
+        art.on('video:ended', () => {
+          save(true)
+          if (art?.template.$player.dataset.sleepAfterEp === '1') {
+            art.template.$player.dataset.sleepAfterEp = ''
+            art.notice.show = '睡眠定時：本集已播畢，已停止自動連播'
+            return
+          }
           const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
-          if (hasNextEp) {
+          if (hasNextEp && !autoNextTriggeredRef.current) {
             autoNextTriggeredRef.current = true
             setAutoNextSec(3)
           }
-        }
-      })
-      art.on('video:pause', () => save(true))
-      art.on('video:ended', () => {
-        save(true)
-        if (art?.template.$player.dataset.sleepAfterEp === '1') {
-          art.template.$player.dataset.sleepAfterEp = ''
-          art.notice.show = '睡眠定時：本集已播畢，已停止自動連播'
-          return
-        }
-        const hasNextEp = epIndex < (line?.episodes.length ?? 0) - 1
-        if (hasNextEp && !autoNextTriggeredRef.current) {
-          autoNextTriggeredRef.current = true
-          setAutoNextSec(3)
-        }
-      })
+        })
+      }
+
+      // 透過本機高速併發預取代理（HLS 4 併發分片預取 / MP4 Range 分塊預取）消除單連線限速轉圈
+      if (window.api?.stream?.proxyUrl && /^https?:\/\//i.test(url)) {
+        void window.api.stream
+          .proxyUrl(url, referer)
+          .then((proxied) => startWithUrl(proxied || url))
+          .catch(() => startWithUrl(url))
+      } else {
+        startWithUrl(url)
+      }
     }
 
     const boot = async (): Promise<void> => {

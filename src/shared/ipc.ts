@@ -103,7 +103,11 @@ export const IPC = {
   ytDlpCancel: 'youtube:ytdlp-cancel',
   ytDlpProgress: 'youtube:ytdlp-progress',
   ytResolve: 'youtube:resolve',
-  ytFetchSubtitle: 'youtube:fetch-subtitle'
+  ytFetchSubtitle: 'youtube:fetch-subtitle',
+
+  /** 本機高速併發串流預取代理（HLS 4 併發分片＋MP4/YouTube Range 分塊預取） */
+  streamProxyUrl: 'stream:proxy-url',
+  streamWarm: 'stream:warm'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
