@@ -542,17 +542,23 @@ export type FpsInterpMode = 'off' | 'smooth' | 'webgl_flow' | 'ai_low' | 'ai_hig
 
 export type FpsTargetMode = 'auto' | '60' | '120' | '2x'
 
+export type FpsModelVariant = 'rife425_lite' | 'rife426'
+
 export interface FpsModelStatus {
   /** 本機是否已有可用的 .onnx 模型檔 */
   ready: boolean
   /** 是否正在下載模型 */
   downloading: boolean
+  /** 目前正在下載的模型代號 */
+  downloadingVariant?: FpsModelVariant
   /** 下載進度 0..100 */
   progress: number
   downloadedBytes: number
   totalBytes: number
   modelName: string
   modelPath: string
+  /** 本機已安裝的所有 .onnx 檔名（支援雙模型自由切換） */
+  installedModels?: string[]
   /** 推論裝置狀態：dml = Windows DirectML GPU、cpu = CPU 退回、none = 未載入 */
   provider: 'dml' | 'cpu' | 'none'
   error?: string

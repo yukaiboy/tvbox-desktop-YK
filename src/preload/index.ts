@@ -14,6 +14,7 @@ import type {
   FpsInferRequest,
   FpsInferResult,
   FpsModelStatus,
+  FpsModelVariant,
   HistoryItem,
   HomeSection,
   LibrarySnapshot,
@@ -192,7 +193,10 @@ const api = {
 
   fps: {
     modelStatus: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelStatus),
-    downloadModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelDownload),
+    downloadModel: (variant?: FpsModelVariant): Promise<FpsModelStatus> =>
+      ipcRenderer.invoke(IPC.fpsModelDownload, variant),
+    selectModel: (fileName: string): Promise<FpsModelStatus> =>
+      ipcRenderer.invoke(IPC.fpsModelSelect, fileName),
     cancelDownload: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelCancel),
     importModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelImport),
     removeModel: (): Promise<FpsModelStatus> => ipcRenderer.invoke(IPC.fpsModelRemove),

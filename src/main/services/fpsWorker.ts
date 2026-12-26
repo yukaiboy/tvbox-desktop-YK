@@ -43,7 +43,7 @@ interface InputPlan {
   kind: 'concat7' | 'concat6' | 'multi'
   names: string[]
   timestepName?: string
-  timestepIsMap?: boolean
+  timestepShapeKind?: 'scalar1' | 'vec11' | 'map4d' | 'scalar4d'
 }
 
 let ort: OrtModule | null = null
@@ -89,17 +89,24 @@ function inspectInputPlan(s: OrtSession): InputPlan {
 
   // 多輸入模型（img0, img1, 可選 timestep）
   let timestepName: string | undefined
-  let timestepIsMap = false
+  let timestepShapeKind: InputPlan['timestepShapeKind'] = 'scalar1'
   if (names.length >= 3) {
     timestepName = names[2]
     const shp = shapeOf(2)
-    if (shp && shp.length >= 4) timestepIsMap = true
+    if (shp && shp.length >= 4) {
+      // 區分 [1,1,1,1] 與 [1,1,H,W]
+      timestepShapeKind = shp[2] === 1 && shp[3] === 1 ? 'scalar4d' : 'map4d'
+    } else if (shp && shp.length === 2) {
+      timestepShapeKind = 'vec11'
+    } else {
+      timestepShapeKind = 'scalar1'
+    }
   }
   return {
     kind: 'multi',
     names,
     timestepName,
-    timestepIsMap
+    timestepShapeKind
   }
 }
 
@@ -315,10 +322,14 @@ async function runInfer(req: FpsInferRequest): Promise<FpsInferResult> {
       feeds[inputPlan.names[0]] = new ort.Tensor('float32', buf0, [1, 3, pH, pW])
       feeds[inputPlan.names[1]] = new ort.Tensor('float32', buf1, [1, 3, pH, pW])
       if (inputPlan.timestepName) {
-        if (inputPlan.timestepIsMap) {
+        if (inputPlan.timestepShapeKind === 'map4d') {
           const tBuf = new Float32Array(planeSize)
           tBuf.fill(timestep)
           feeds[inputPlan.timestepName] = new ort.Tensor('float32', tBuf, [1, 1, pH, pW])
+        } else if (inputPlan.timestepShapeKind === 'scalar4d') {
+          feeds[inputPlan.timestepName] = new ort.Tensor('float32', new Float32Array([timestep]), [1, 1, 1, 1])
+        } else if (inputPlan.timestepShapeKind === 'vec11') {
+          feeds[inputPlan.timestepName] = new ort.Tensor('float32', new Float32Array([timestep]), [1, 1])
         } else {
           feeds[inputPlan.timestepName] = new ort.Tensor('float32', new Float32Array([timestep]), [1])
         }

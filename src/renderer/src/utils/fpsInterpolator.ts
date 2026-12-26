@@ -24,6 +24,10 @@ export interface FpsInterpParams {
   sceneCutGuard: boolean
   /** 倍速播放（> 1.25×）自動暫停補幀直通 */
   rateBypass: boolean
+  /** 字幕防果凍保護遮罩（衰減底部字幕區光流拉扯，保持字幕銳利不變形） */
+  subtitleGuard: boolean
+  /** 動漫重複幀去重（消滅 2D 動畫拍二／拍三抽搐並省下無謂推論） */
+  animeDedup: boolean
 }
 
 export const DEFAULT_FPS_INTERP: FpsInterpParams = {
@@ -31,7 +35,9 @@ export const DEFAULT_FPS_INTERP: FpsInterpParams = {
   target: 'auto',
   autoDegrade: true,
   sceneCutGuard: true,
-  rateBypass: true
+  rateBypass: true,
+  subtitleGuard: true,
+  animeDedup: true
 }
 
 export interface FpsModeMeta {
@@ -185,9 +191,9 @@ void main() {
   vec2 f01 = searchFlow(uPrevTex, uCurrTex, vUv, px);
   vec2 f10 = searchFlow(uCurrTex, uPrevTex, vUv, px);
 
-  // 雙向一致性檢核：若正反向嚴重衝突（遮蔽區或鏡頭突變），衰減位移避免撕裂鬼影
+  // 雙向一致性檢核：收緊門檻抑制動畫快速打鬥的撕裂與重影
   float consist = length((f01 + f10) / max(px, vec2(1e-5)));
-  float trust = 1.0 - smoothstep(1.8, 5.5, consist);
+  float trust = 1.0 - smoothstep(1.3, 4.2, consist);
   f01 *= trust;
   f10 *= trust;
 
@@ -246,6 +252,7 @@ uniform sampler2D uAiMidTex;
 uniform vec2 uFlowMaxDisp;
 uniform int uInterpKind;
 uniform float uAlpha;
+uniform int uSubtitleGuard;
 uniform int uDither;
 uniform float uGrain;
 uniform float uGrainSeed;
@@ -274,10 +281,31 @@ vec3 applyFilmGrain(vec3 c, vec2 fragCoord, float strength, float seed) {
   return clamp(c + vec3(g * strength * 0.11 * midWeight), 0.0, 1.0);
 }
 
-vec3 sampleFlowWarp(vec2 uv, float alpha) {
+/**
+ * 字幕防果凍保護遮罩（底部 20% 字幕區）：
+ * 偵測高對比文字區域（白／黃字或深色描邊高反差），衰減光流拉扯幅度以防硬字幕扭曲變形。
+ */
+float computeSubtitleMask(vec2 uv) {
+  if (uSubtitleGuard == 0 || uv.y < 0.76) return 0.0;
+  float band = smoothstep(0.76, 0.83, uv.y);
+  vec2 px = vec2(1.0 / 640.0, 1.0 / 360.0);
+  vec3 c = texture(uCurrTex, uv).rgb;
+  vec3 l = texture(uCurrTex, uv + vec2(-px.x, 0.0)).rgb;
+  vec3 r = texture(uCurrTex, uv + vec2( px.x, 0.0)).rgb;
+  vec3 u = texture(uCurrTex, uv + vec2(0.0, -px.y)).rgb;
+  vec3 d = texture(uCurrTex, uv + vec2(0.0,  px.y)).rgb;
+  float cY = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float grad = max(max(length(c - l), length(c - r)), max(length(c - u), length(c - d)));
+  float brightText = smoothstep(0.62, 0.88, cY) * smoothstep(0.18, 0.50, grad);
+  float edgeText = smoothstep(0.32, 0.70, grad);
+  return clamp(band * max(brightText, edgeText * 0.75), 0.0, 1.0);
+}
+
+vec3 sampleFlowWarp(vec2 uv, float alpha, float subMask) {
   vec4 enc = texture(uFlowTex, uv);
-  vec2 f01 = (enc.rg * 2.0 - 1.0) * uFlowMaxDisp;
-  vec2 f10 = (enc.ba * 2.0 - 1.0) * uFlowMaxDisp;
+  float flowScale = 1.0 - subMask * 0.88;
+  vec2 f01 = (enc.rg * 2.0 - 1.0) * uFlowMaxDisp * flowScale;
+  vec2 f10 = (enc.ba * 2.0 - 1.0) * uFlowMaxDisp * flowScale;
 
   // 在 t = alpha 位置，分別沿反向與正向回溯取樣高解析度 prev / curr
   vec2 uvPrev = clamp(uv - f01 * alpha, vec2(0.001), vec2(0.999));
@@ -286,34 +314,55 @@ vec3 sampleFlowWarp(vec2 uv, float alpha) {
   vec3 cPrev = texture(uPrevTex, uvPrev).rgb;
   vec3 cCurr = texture(uCurrTex, uvCurr).rgb;
 
-  // 光度一致性遮罩：若兩邊取樣色差過大（遮蔽物露底），自動偏向時間較近的一幀
+  // 光度一致性遮罩：強化動畫快速打鬥遮蔽區保護，色差大時偏向時間較近的一幀防重影
   float photoErr = length(cPrev - cCurr);
-  float occBias = smoothstep(0.18, 0.55, photoErr);
+  float occBias = smoothstep(0.14, 0.45, photoErr);
   float nearCurr = step(0.5, alpha);
-  float wCurr = mix(alpha, mix(alpha, nearCurr, 0.65), occBias);
+  float wCurr = mix(alpha, mix(alpha, nearCurr, 0.72), max(occBias, subMask * 0.85));
   return mix(cPrev, cCurr, wCurr);
 }
 
-vec3 sampleAiMidHybrid(vec2 uv, float alpha) {
-  // 先用輕量光流 Warp 取得高解析度細節參考，再與 DirectML RIFE 產生的 AI 中間幀融合
-  vec3 warpHi = sampleFlowWarp(uv, alpha);
+vec3 sampleAiMidHybrid(vec2 uv, float alpha, float subMask) {
+  // 多時間點 120Hz/144Hz 順滑合成：結合 RIFE AI 中點幀與雙向光流微位移，避免 0.25/0.75 處重影淡入淡出
+  vec4 enc = texture(uFlowTex, uv);
+  float flowScale = 1.0 - subMask * 0.88;
+  vec2 f01 = (enc.rg * 2.0 - 1.0) * uFlowMaxDisp * flowScale;
+  vec2 f10 = (enc.ba * 2.0 - 1.0) * uFlowMaxDisp * flowScale;
+
+  vec3 warpHi = sampleFlowWarp(uv, alpha, subMask);
   vec3 aiMid = texture(uAiMidTex, uv).rgb;
   vec3 prevCol = texture(uPrevTex, uv).rgb;
   vec3 currCol = texture(uCurrTex, uv).rgb;
 
-  // 構造高解析度 AI 中間幀：保留 AI 的無偽影運動結構，同時補上高解析度超分的高頻微紋理
-  vec3 warpMid = sampleFlowWarp(uv, 0.5);
-  vec3 hiDetail = clamp(warpMid - mix(prevCol, currCol, 0.5), vec3(-0.08), vec3(0.08));
-  vec3 aiMidSharp = clamp(aiMid + hiDetail * 0.45, 0.0, 1.0);
+  // 高解析度微細節融合至 RIFE 中點幀
+  vec3 warpMid = sampleFlowWarp(uv, 0.5, subMask);
+  vec3 hiDetail = clamp(warpMid - mix(prevCol, currCol, 0.5), vec3(-0.07), vec3(0.07));
+  vec3 aiMidSharp = clamp(aiMid + hiDetail * 0.42, 0.0, 1.0);
 
-  // 分段插值：[0, 0.5] 在 prev → aiMid 之間，[0.5, 1.0] 在 aiMid → curr 之間
+  // 分段光流對齊插值：[0, 0.5] 在 prev ↔ aiMid 之間沿光流微對齊；[0.5, 1.0] 在 aiMid ↔ curr 之間沿光流微對齊
+  vec3 piecewise;
+  if (alpha < 0.5) {
+    float t = clamp(alpha * 2.0, 0.0, 1.0);
+    vec3 pWarped = texture(uPrevTex, clamp(uv - f01 * (alpha * 0.75), vec2(0.001), vec2(0.999))).rgb;
+    vec3 mWarped = texture(uAiMidTex, clamp(uv + f01 * ((0.5 - alpha) * 0.5), vec2(0.001), vec2(0.999))).rgb;
+    mWarped = clamp(mWarped + hiDetail * 0.42, 0.0, 1.0);
+    piecewise = mix(pWarped, mWarped, smoothstep(0.0, 1.0, t));
+  } else {
+    float t = clamp((alpha - 0.5) * 2.0, 0.0, 1.0);
+    vec3 mWarped = texture(uAiMidTex, clamp(uv - f10 * ((alpha - 0.5) * 0.5), vec2(0.001), vec2(0.999))).rgb;
+    mWarped = clamp(mWarped + hiDetail * 0.42, 0.0, 1.0);
+    vec3 cWarped = texture(uCurrTex, clamp(uv - f10 * ((1.0 - alpha) * 0.75), vec2(0.001), vec2(0.999))).rgb;
+    piecewise = mix(mWarped, cWarped, smoothstep(0.0, 1.0, t));
+  }
+
   float midWeight = 1.0 - abs(alpha * 2.0 - 1.0);
-  vec3 piecewise = alpha < 0.5
-    ? mix(prevCol, aiMidSharp, smoothstep(0.0, 1.0, alpha * 2.0))
-    : mix(aiMidSharp, currCol, smoothstep(0.0, 1.0, (alpha - 0.5) * 2.0));
-
-  // 在接近中點時主導採用 AI 結果，在兩端平順過渡至高解析度光流 Warp
-  return mix(warpHi, piecewise, clamp(midWeight * 0.85 + 0.15, 0.0, 1.0));
+  vec3 outCol = mix(warpHi, piecewise, clamp(midWeight * 0.85 + 0.15, 0.0, 1.0));
+  // 字幕區強烈保護：直接以最近原生幀穩固顯示字幕
+  if (subMask > 0.01) {
+    vec3 crispSub = alpha < 0.5 ? prevCol : currCol;
+    outCol = mix(outCol, crispSub, subMask * 0.9);
+  }
+  return outCol;
 }
 
 void main() {
@@ -325,13 +374,14 @@ void main() {
     col = texture(uOriginalTex, uv).rgb;
   } else {
     float a = clamp(uAlpha, 0.0, 1.0);
+    float subMask = computeSubtitleMask(uv);
     if (uInterpKind == 1) {
       float s = smoothstep(0.0, 1.0, a);
       col = mix(texture(uPrevTex, uv).rgb, texture(uCurrTex, uv).rgb, s);
     } else if (uInterpKind == 2) {
-      col = sampleFlowWarp(uv, a);
+      col = sampleFlowWarp(uv, a, subMask);
     } else if (uInterpKind == 3) {
-      col = sampleAiMidHybrid(uv, a);
+      col = sampleAiMidHybrid(uv, a, subMask);
     } else {
       col = texture(uCurrTex, uv).rgb;
     }

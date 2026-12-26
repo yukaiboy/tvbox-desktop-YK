@@ -5,18 +5,31 @@
  */
 
 import { app, BrowserWindow, dialog, utilityProcess, type UtilityProcess } from 'electron'
-import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, copyFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, copyFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { IPC } from '@shared/ipc'
-import type { FpsInferRequest, FpsInferResult, FpsModelStatus } from '@shared/types'
+import type { FpsInferRequest, FpsInferResult, FpsModelStatus, FpsModelVariant } from '@shared/types'
 
-const DEFAULT_MODEL_FILENAME = 'rife49_ensemble_True_scale_1_sim.onnx'
+const MODEL_CATALOG: Record<FpsModelVariant, { filename: string; urls: string[] }> = {
+  rife425_lite: {
+    filename: 'rife_v425_lite.onnx',
+    urls: [
+      'https://huggingface.co/Gaurox/frameshift-models/resolve/main/rife/rife_v425_lite.onnx',
+      'https://hf-mirror.com/Gaurox/frameshift-models/resolve/main/rife/rife_v425_lite.onnx'
+    ]
+  },
+  rife426: {
+    filename: 'rife_v426_x2.onnx',
+    urls: [
+      'https://huggingface.co/Gaurox/frameshift-models/resolve/main/rife/rife_v426_x2.onnx',
+      'https://hf-mirror.com/Gaurox/frameshift-models/resolve/main/rife/rife_v426_x2.onnx'
+    ]
+  }
+}
 
-const MODEL_DOWNLOAD_URLS = [
-  `https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/${DEFAULT_MODEL_FILENAME}`,
-  `https://hf-mirror.com/yuvraj108c/rife-onnx/resolve/main/${DEFAULT_MODEL_FILENAME}`
-]
+const DEFAULT_VARIANT: FpsModelVariant = 'rife425_lite'
+const DEFAULT_MODEL_FILENAME = MODEL_CATALOG[DEFAULT_VARIANT].filename
 
 let worker: UtilityProcess | null = null
 let workerReadyPath = ''
@@ -40,6 +53,7 @@ const pendingCalls = new Map<
 >()
 
 let downloading = false
+let downloadingVariant: FpsModelVariant | undefined = undefined
 let downloadProgress = 0
 let downloadedBytes = 0
 let totalBytes = 0
@@ -52,23 +66,59 @@ function modelsDir(): string {
   return dir
 }
 
-/** 找出本機快取目錄中第一個可用的 .onnx 檔（優先預設模型名） */
+function activeModelMarkerPath(): string {
+  return join(modelsDir(), '.active-model')
+}
+
+function readPreferredModelName(): string {
+  try {
+    const p = activeModelMarkerPath()
+    if (existsSync(p)) return readFileSync(p, 'utf8').trim()
+  } catch {
+    /* ignore */
+  }
+  return ''
+}
+
+function writePreferredModelName(name: string): void {
+  try {
+    writeFileSync(activeModelMarkerPath(), name, 'utf8')
+  } catch {
+    /* ignore */
+  }
+}
+
+function listInstalledModels(): string[] {
+  const dir = modelsDir()
+  try {
+    return readdirSync(dir)
+      .filter((f) => f.toLowerCase().endsWith('.onnx'))
+      .filter((f) => {
+        try {
+          return statSync(join(dir, f)).size > 100_000
+        } catch {
+          return false
+        }
+      })
+  } catch {
+    return []
+  }
+}
+
+/** 找出本機快取目錄中生效的 .onnx 檔（優先使用者選用 → v4.25-lite → v4.26 → 其他已存在舊模型） */
 function findLocalModel(): { path: string; name: string } | null {
   const dir = modelsDir()
-  const preferred = join(dir, DEFAULT_MODEL_FILENAME)
-  if (existsSync(preferred) && statSync(preferred).size > 100_000) {
-    return { path: preferred, name: DEFAULT_MODEL_FILENAME }
+  const installed = listInstalledModels()
+  if (!installed.length) return null
+
+  const preferred = readPreferredModelName()
+  if (preferred && installed.includes(preferred)) {
+    return { path: join(dir, preferred), name: preferred }
   }
-  try {
-    const files = readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.onnx'))
-    for (const f of files) {
-      const full = join(dir, f)
-      if (statSync(full).size > 100_000) return { path: full, name: f }
-    }
-  } catch {
-    /* 目錄不可讀時視為無模型 */
+  for (const name of [MODEL_CATALOG.rife425_lite.filename, MODEL_CATALOG.rife426.filename]) {
+    if (installed.includes(name)) return { path: join(dir, name), name }
   }
-  return null
+  return { path: join(dir, installed[0]), name: installed[0] }
 }
 
 function broadcastStatus(): FpsModelStatus {
@@ -83,17 +133,30 @@ function broadcastStatus(): FpsModelStatus {
 
 export function getFpsModelStatus(): FpsModelStatus {
   const found = findLocalModel()
+  const installedModels = listInstalledModels()
   return {
     ready: Boolean(found) && !downloading,
     downloading,
+    downloadingVariant: downloading ? downloadingVariant : undefined,
     progress: downloading ? downloadProgress : found ? 100 : 0,
     downloadedBytes,
     totalBytes,
     modelName: found?.name ?? DEFAULT_MODEL_FILENAME,
     modelPath: found?.path ?? join(modelsDir(), DEFAULT_MODEL_FILENAME),
+    installedModels,
     provider: workerProvider,
     error: downloadError || undefined
   }
+}
+
+export function selectFpsModel(fileName: string): FpsModelStatus {
+  const installed = listInstalledModels()
+  if (installed.includes(fileName)) {
+    writePreferredModelName(fileName)
+    // 重置已載入路徑，讓下次推論自動切換到新選模型
+    workerReadyPath = ''
+  }
+  return broadcastStatus()
 }
 
 function rejectAllPending(reason: string): void {
@@ -180,12 +243,14 @@ async function ensureModelLoaded(): Promise<{ ok: boolean; error?: string }> {
   }
 }
 
-export async function downloadFpsModel(): Promise<FpsModelStatus> {
+export async function downloadFpsModel(variant: FpsModelVariant = DEFAULT_VARIANT): Promise<FpsModelStatus> {
   if (downloading) return getFpsModelStatus()
-  const targetPath = join(modelsDir(), DEFAULT_MODEL_FILENAME)
+  const spec = MODEL_CATALOG[variant] ?? MODEL_CATALOG[DEFAULT_VARIANT]
+  const targetPath = join(modelsDir(), spec.filename)
   const tmpPath = `${targetPath}.tmp`
 
   downloading = true
+  downloadingVariant = variant
   downloadProgress = 0
   downloadedBytes = 0
   totalBytes = 0
@@ -196,7 +261,7 @@ export async function downloadFpsModel(): Promise<FpsModelStatus> {
 
   let lastErr = ''
   try {
-    for (const url of MODEL_DOWNLOAD_URLS) {
+    for (const url of spec.urls) {
       if (abortCtrl.signal.aborted) break
       try {
         const resp = await fetch(url, {
@@ -243,7 +308,9 @@ export async function downloadFpsModel(): Promise<FpsModelStatus> {
         }
 
         renameSync(tmpPath, targetPath)
+        writePreferredModelName(spec.filename)
         downloading = false
+        downloadingVariant = undefined
         downloadProgress = 100
         downloadError = ''
         downloadAbort = null
@@ -267,11 +334,13 @@ export async function downloadFpsModel(): Promise<FpsModelStatus> {
     }
 
     downloading = false
+    downloadingVariant = undefined
     downloadAbort = null
     downloadError = lastErr || '下載失敗，請檢查網路或改用手動匯入 .onnx 模型'
     return broadcastStatus()
   } catch (err) {
     downloading = false
+    downloadingVariant = undefined
     downloadAbort = null
     downloadError = err instanceof Error ? err.message : String(err)
     return broadcastStatus()
@@ -284,6 +353,7 @@ export function cancelFpsModelDownload(): FpsModelStatus {
     downloadAbort = null
   }
   downloading = false
+  downloadingVariant = undefined
   downloadError = ''
   return broadcastStatus()
 }

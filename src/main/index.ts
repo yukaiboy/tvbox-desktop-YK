@@ -9,6 +9,7 @@ import type {
   AppInfo,
   FavoriteItem,
   FpsInferRequest,
+  FpsModelVariant,
   HistoryItem,
   OcrRecognizeRequest,
   SearchOptions,
@@ -24,6 +25,7 @@ import {
   importFpsModel,
   inferFpsFrame,
   removeFpsModel,
+  selectFpsModel,
   shutdownFpsWorker
 } from './services/fpsEngine'
 import {
@@ -453,7 +455,8 @@ function registerIpc(): void {
   )
 
   ipcMain.handle(IPC.fpsModelStatus, () => getFpsModelStatus())
-  ipcMain.handle(IPC.fpsModelDownload, () => downloadFpsModel())
+  ipcMain.handle(IPC.fpsModelDownload, (_e, variant?: FpsModelVariant) => downloadFpsModel(variant))
+  ipcMain.handle(IPC.fpsModelSelect, (_e, fileName: string) => selectFpsModel(fileName))
   ipcMain.handle(IPC.fpsModelCancel, () => cancelFpsModelDownload())
   ipcMain.handle(IPC.fpsModelImport, () => importFpsModel(mainWindow))
   ipcMain.handle(IPC.fpsModelRemove, () => removeFpsModel())

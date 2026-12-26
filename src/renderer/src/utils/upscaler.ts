@@ -462,7 +462,9 @@ export function loadUpscaleState(): UpscaleState {
         target: interpTarget,
         autoDegrade: rawInterp?.autoDegrade !== false,
         sceneCutGuard: rawInterp?.sceneCutGuard !== false,
-        rateBypass: rawInterp?.rateBypass !== false
+        rateBypass: rawInterp?.rateBypass !== false,
+        subtitleGuard: rawInterp?.subtitleGuard !== false,
+        animeDedup: rawInterp?.animeDedup !== false
       },
       abCompare: Boolean(parsed.abCompare),
       abPosition: clamp(parsed.abPosition, 0.05, 0.95, 0.5)
@@ -2673,20 +2675,23 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
           bindTex(0, fboInterpCurr.tex, gl.getUniformLocation(programs.copyResize, 'uTex'))
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-          // 場景切換與靜止畫面偵測（僅在開啟保護時讀一次 160×90 縮圖）
-          if (state.interp.sceneCutGuard) {
+          // 場景切換、靜止畫面與動漫重複幀（拍二／拍三）偵測
+          let isDupFrame = false
+          if (state.interp.sceneCutGuard || state.interp.animeDedup) {
             const thumbBuf = new Uint8Array(flowW * flowH * 4)
             gl.readPixels(0, 0, flowW, flowH, gl.RGBA, gl.UNSIGNED_BYTE, thumbBuf)
-            fpsCtrl.analyzeFramePair(thumbBuf, flowW, flowH, true)
+            const pair = fpsCtrl.analyzeFramePair(thumbBuf, flowW, flowH, true)
+            isDupFrame = state.interp.animeDedup && pair.staticFrame
           } else {
             fpsCtrl.analyzeFramePair(new Uint8Array(0), 0, 0, false)
           }
 
           const bypassReason = fpsCtrl.evaluateBypass(state.interp, video)
 
-          // 純 WebGL2 光流計算（webgl_flow 模式，或作為 AI 模式的細節參考與即時退回備援）
+          // 純 WebGL2 光流計算（重複幀直接略過省 GPU 算力）
           if (
             !bypassReason &&
+            !isDupFrame &&
             hasInterpPrev &&
             !flowSizeChanged &&
             (effMode === 'webgl_flow' || isAiInterpMode(effMode)) &&
@@ -2721,8 +2726,8 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
             hasWebglFlow = false
           }
 
-          // 原生 DirectML AI 光流／RIFE 推論（非同步送出，不阻塞瀏覽器主執行緒）
-          if (!bypassReason && isAiInterpMode(effMode) && window.api?.fps) {
+          // 原生 DirectML AI 光流／RIFE 推論（重複幀直接略過省顯卡資源與延遲）
+          if (!bypassReason && !isDupFrame && isAiInterpMode(effMode) && window.api?.fps) {
             const { w: aiW, h: aiH } = getAiInferSize(effMode, ow, oh)
             fboAiDown = ensureFbo(gl, fboAiDown, aiW, aiH, false)
             if (fboAiDown) {
@@ -2896,6 +2901,10 @@ export function attachUpscaler(opts: AttachOptions): UpscalerController {
     gl.uniform2f(gl.getUniformLocation(programs.interpFinal, 'uFlowMaxDisp'), flowDispX, flowDispY)
     gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uInterpKind'), interpKind)
     gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uAlpha'), alpha)
+    gl.uniform1i(
+      gl.getUniformLocation(programs.interpFinal, 'uSubtitleGuard'),
+      state.interp.subtitleGuard ? 1 : 0
+    )
     gl.uniform1i(gl.getUniformLocation(programs.interpFinal, 'uDither'), p.dither ? 1 : 0)
     gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uGrain'), p.grain / 100)
     gl.uniform1f(gl.getUniformLocation(programs.interpFinal, 'uGrainSeed'), (nowMs * 0.06) % 4096)

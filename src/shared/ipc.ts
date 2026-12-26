@@ -79,6 +79,7 @@ export const IPC = {
   /** 動態補 FPS：RIFE ONNX 模型管理與原生 DirectML 推論 */
   fpsModelStatus: 'fps:model-status',
   fpsModelDownload: 'fps:model-download',
+  fpsModelSelect: 'fps:model-select',
   fpsModelCancel: 'fps:model-cancel',
   fpsModelImport: 'fps:model-import',
   fpsModelRemove: 'fps:model-remove',

@@ -462,7 +462,7 @@ export function createFpsPanel(
   toggleGrid.className = 'tvbox-fps-toggles'
   const makeToggle = (
     text: string,
-    key: 'autoDegrade' | 'sceneCutGuard' | 'rateBypass'
+    key: 'autoDegrade' | 'sceneCutGuard' | 'rateBypass' | 'subtitleGuard' | 'animeDedup'
   ): { wrap: HTMLLabelElement; input: HTMLInputElement } => {
     const wrap = document.createElement('label')
     wrap.className = 'tvbox-fps-toggle'
@@ -477,11 +477,15 @@ export function createFpsPanel(
     wrap.appendChild(span)
     return { wrap, input }
   }
+  const subtitleGuardToggle = makeToggle('字幕防果凍', 'subtitleGuard')
+  const animeDedupToggle = makeToggle('動漫去重幀', 'animeDedup')
+  const sceneToggle = makeToggle('鏡頭防鬼影', 'sceneCutGuard')
   const degradeToggle = makeToggle('效能自動降級', 'autoDegrade')
-  const sceneToggle = makeToggle('鏡頭切換防鬼影', 'sceneCutGuard')
   const rateToggle = makeToggle('倍速自動直通', 'rateBypass')
-  toggleGrid.appendChild(degradeToggle.wrap)
+  toggleGrid.appendChild(subtitleGuardToggle.wrap)
+  toggleGrid.appendChild(animeDedupToggle.wrap)
   toggleGrid.appendChild(sceneToggle.wrap)
+  toggleGrid.appendChild(degradeToggle.wrap)
   toggleGrid.appendChild(rateToggle.wrap)
   panel.appendChild(toggleGrid)
 
@@ -510,13 +514,32 @@ export function createFpsPanel(
     getController()?.updateInterp({ mode: 'ai_high' })
   })
 
-  const dlBtn = document.createElement('button')
-  dlBtn.type = 'button'
-  dlBtn.className = 'tvbox-fps-chip primary'
-  dlBtn.textContent = '下載 RIFE 模型'
-  dlBtn.addEventListener('click', () => {
+  const dlLiteBtn = document.createElement('button')
+  dlLiteBtn.type = 'button'
+  dlLiteBtn.className = 'tvbox-fps-chip primary'
+  dlLiteBtn.textContent = 'v4.25-lite（高速）'
+  dlLiteBtn.addEventListener('click', () => {
+    const installed = modelStatus.installedModels ?? []
+    if (installed.includes('rife_v425_lite.onnx')) {
+      void window.api?.fps.selectModel('rife_v425_lite.onnx').then((st) => handleModelStatus(st, false))
+      return
+    }
     if (!pendingAiMode) pendingAiMode = 'ai_high'
-    void window.api?.fps.downloadModel().then((st) => handleModelStatus(st, true))
+    void window.api?.fps.downloadModel('rife425_lite').then((st) => handleModelStatus(st, true))
+  })
+
+  const dl426Btn = document.createElement('button')
+  dl426Btn.type = 'button'
+  dl426Btn.className = 'tvbox-fps-chip'
+  dl426Btn.textContent = 'v4.26（高畫質）'
+  dl426Btn.addEventListener('click', () => {
+    const installed = modelStatus.installedModels ?? []
+    if (installed.includes('rife_v426_x2.onnx')) {
+      void window.api?.fps.selectModel('rife_v426_x2.onnx').then((st) => handleModelStatus(st, false))
+      return
+    }
+    if (!pendingAiMode) pendingAiMode = 'ai_high'
+    void window.api?.fps.downloadModel('rife426').then((st) => handleModelStatus(st, true))
   })
 
   const cancelDlBtn = document.createElement('button')
@@ -549,7 +572,8 @@ export function createFpsPanel(
   })
 
   modelActions.appendChild(activateAiBtn)
-  modelActions.appendChild(dlBtn)
+  modelActions.appendChild(dlLiteBtn)
+  modelActions.appendChild(dl426Btn)
   modelActions.appendChild(cancelDlBtn)
   modelActions.appendChild(importBtn)
   modelActions.appendChild(removeBtn)
@@ -565,18 +589,24 @@ export function createFpsPanel(
   function renderModelBox(): void {
     const isPrompting = Boolean(pendingAiMode) && !modelStatus.ready
     const aiRunning = isAiInterpMode(currentState.interp.mode)
+    const installed = modelStatus.installedModels ?? []
+    const hasLite = installed.includes('rife_v425_lite.onnx')
+    const has426 = installed.includes('rife_v426_x2.onnx')
+    const activeName = modelStatus.modelName
     modelBox.classList.toggle('prompt', isPrompting || modelStatus.downloading)
 
     if (modelStatus.downloading) {
-      modelTitle.textContent = `正在下載 RIFE 模型（${modelStatus.progress}%）`
+      const vLabel = modelStatus.downloadingVariant === 'rife426' ? 'RIFE v4.26' : 'RIFE v4.25-lite'
+      modelTitle.textContent = `正在下載 ${vLabel}（${modelStatus.progress}%）`
       modelDesc.textContent =
         modelStatus.totalBytes > 0
-          ? `已下載 ${formatMb(modelStatus.downloadedBytes)} / ${formatMb(modelStatus.totalBytes)}，完成後將自動啟用 AI 光流（高）`
+          ? `已下載 ${formatMb(modelStatus.downloadedBytes)} / ${formatMb(modelStatus.totalBytes)}，完成後將自動啟用 AI 光流`
           : `已下載 ${formatMb(modelStatus.downloadedBytes)}，請稍候…`
       progressWrap.style.display = 'block'
       progressBar.style.width = `${modelStatus.progress}%`
       activateAiBtn.style.display = 'none'
-      dlBtn.style.display = 'none'
+      dlLiteBtn.style.display = 'none'
+      dl426Btn.style.display = 'none'
       cancelDlBtn.style.display = 'inline-block'
       importBtn.style.display = 'none'
       removeBtn.style.display = 'none'
@@ -590,24 +620,43 @@ export function createFpsPanel(
               ? '載入中…'
               : '待啟動'
       modelTitle.textContent = `RIFE AI 模型已就緒（${epTag}）`
-      modelDesc.textContent = `檔案：${modelStatus.modelName}`
+      modelDesc.textContent = `目前使用：${activeName}（可一鍵切換或升級最新 v4.25-lite / v4.26）`
       progressWrap.style.display = 'none'
       activateAiBtn.style.display = aiRunning ? 'none' : 'inline-block'
-      dlBtn.style.display = 'none'
+      dlLiteBtn.style.display = 'inline-block'
+      dlLiteBtn.textContent =
+        activeName === 'rife_v425_lite.onnx'
+          ? '✓ v4.25-lite'
+          : hasLite
+            ? '切換 v4.25-lite'
+            : '下載 v4.25-lite'
+      dlLiteBtn.className = `tvbox-fps-chip${activeName === 'rife_v425_lite.onnx' ? ' primary' : ''}`
+      dl426Btn.style.display = 'inline-block'
+      dl426Btn.textContent =
+        activeName === 'rife_v426_x2.onnx'
+          ? '✓ v4.26 高畫質'
+          : has426
+            ? '切換 v4.26'
+            : '下載 v4.26'
+      dl426Btn.className = `tvbox-fps-chip${activeName === 'rife_v426_x2.onnx' ? ' primary' : ''}`
       cancelDlBtn.style.display = 'none'
       importBtn.style.display = 'inline-block'
-      importBtn.textContent = '更換 .onnx'
+      importBtn.textContent = '匯入 .onnx'
       removeBtn.style.display = 'inline-block'
     } else {
       modelTitle.textContent = isPrompting
-        ? '需先下載 RIFE .onnx 模型才能啟用 AI 補幀'
+        ? '請先下載新一代 RIFE 模型以啟用 AI 補幀'
         : 'RIFE AI 模型（尚未下載）'
-      modelDesc.textContent = isPrompting
-        ? '點擊下方立即下載預設 RIFE v4.9 模型（約 20 MB，僅需一次），完成後將自動啟用 AI 光流；也可手動匯入本機 .onnx。'
-        : 'AI 補幀需要 RIFE .onnx 模型檔（首次按需下載，不佔安裝包空間）。'
+      modelDesc.textContent =
+        '推薦下載 RIFE v4.25-lite（120Hz 高速流暢）或 RIFE v4.26（最高畫質、極低閃爍），僅需下載一次。'
       progressWrap.style.display = 'none'
       activateAiBtn.style.display = 'none'
-      dlBtn.style.display = 'inline-block'
+      dlLiteBtn.style.display = 'inline-block'
+      dlLiteBtn.textContent = '下載 v4.25-lite（推薦）'
+      dlLiteBtn.className = 'tvbox-fps-chip primary'
+      dl426Btn.style.display = 'inline-block'
+      dl426Btn.textContent = '下載 v4.26（高畫質）'
+      dl426Btn.className = 'tvbox-fps-chip'
       cancelDlBtn.style.display = 'none'
       importBtn.style.display = 'inline-block'
       importBtn.textContent = '手動匯入 .onnx'
@@ -665,6 +714,8 @@ export function createFpsPanel(
     for (const [id, btn] of targetBtns.entries()) {
       btn.classList.toggle('active', currentState.interp.target === id)
     }
+    subtitleGuardToggle.input.checked = currentState.interp.subtitleGuard
+    animeDedupToggle.input.checked = currentState.interp.animeDedup
     degradeToggle.input.checked = currentState.interp.autoDegrade
     sceneToggle.input.checked = currentState.interp.sceneCutGuard
     rateToggle.input.checked = currentState.interp.rateBypass
