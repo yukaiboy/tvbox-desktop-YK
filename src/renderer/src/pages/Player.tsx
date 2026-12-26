@@ -213,11 +213,17 @@ export function Player(): JSX.Element {
       setResolvedUrl(url)
       const startWithUrl = (playUrl: string): void => {
         if (!alive) return
-        const epTag = episode.name
-          ? /^\d+$/.test(episode.name.trim())
-            ? `第${episode.name.trim()}集`
-            : episode.name.trim()
-          : `第${epIndex + 1}集`
+        const totalEps = line?.episodes.length ?? 0
+        let epTag: string
+        if (totalEps > 1) {
+          const trimmed = episode.name?.trim() ?? ''
+          const numMatch =
+            trimmed.match(/^0*(\d+)$/) ?? trimmed.match(/^(?:第|EP|E)\s*0*(\d+)\s*[集話话期]?$/i)
+          const curNum = numMatch ? Number(numMatch[1]) : epIndex + 1
+          epTag = `${curNum}/${totalEps}`
+        } else {
+          epTag = episode.name?.trim() || `${epIndex + 1}/${Math.max(totalEps, 1)}`
+        }
         const overlayTitle = detail ? `${detail.vod_name} · ${epTag}` : epTag
         art = createArt(el, { url: playUrl, title: overlayTitle, referer, accent: settings?.accent })
         artRef.current = art
